@@ -30,6 +30,7 @@ import {
 } from '../../../packages/astronomy'
 import { type Entry } from './storage'
 import { Capacitor } from '@capacitor/core'
+import { stellar } from '../../../packages/astronomy/stellar'
 import { localGuide, temperature } from '../../../packages/astronomy/guide'
 import SkyPhotos from './SkyPhotos'
 import { closeApproaches, evolution } from '../../../packages/astronomy/observing'
@@ -118,6 +119,9 @@ export function Detail({
     ['겉보기 등급', t.mag?.toFixed(2)],
     ['절대 등급', t.absMag],
     ['분광형', t.spect],
+    ['추정 나이', t.id === 'Sun' ? '약 46억 년' : stellar[t.id]?.age],
+    ['항성 지름', stellar[t.id] && '태양의 ' + stellar[t.id].ratio + '배'],
+    ['항성 질량', stellar[t.id]?.mass],
     [t.kind === '항성' ? '색지수 기반 추정 온도' : '평균 온도', temperature(t)],
     ['밝은 면', t.phase != null && Math.round(t.phase * 100) + '%'],
     ['방위각', !earth && direction(az) + ' ' + degree(az)],
@@ -226,6 +230,11 @@ export function Detail({
                 ? 'NASA · Astronomy Engine'
                 : 'D3-Celestial · HYG 4.1'}
       </p>
+      {stellar[t.id] && (
+        <a href={'https://arxiv.org/abs/' + stellar[t.id].source} target="_blank" rel="noreferrer">
+          항성 물리량 논문 ↗
+        </a>
+      )}
       {t.kind === '항성' || t.kind === '태양' ? (
         <>
           <h3>항성의 진화</h3>

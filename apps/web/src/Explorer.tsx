@@ -11,6 +11,8 @@ import {
   type Target,
   type Frame,
 } from '../../../packages/astronomy'
+import { stellar } from '../../../packages/astronomy/stellar'
+import { nebulaVolume } from './Nebula'
 import { tint } from '../../../packages/sky-renderer/sky'
 import { X, Pause, Play, Maximize, Plus, Minus, Info, RotateCcw } from 'lucide-react'
 const modes = [
@@ -24,6 +26,8 @@ const modes = [
   '우주 구조',
   '위성 궤도',
   '달 착륙지',
+  '태양과 비교',
+  '항성 진화',
 ]
 const info = [
   '관측 자료 기반 텍스처 · 조명과 자전은 연출',
@@ -36,6 +40,8 @@ const info = [
   '거대 구조의 필라멘트 · 개념도',
   '위성 위치와 주기 계산 · 크기 및 거리 축척 조정',
   'NASA · 아폴로 착륙 지점과 티코 충돌구',
+  '왼쪽은 태양, 오른쪽은 선택한 항성입니다.',
+  '태양과 비슷한 질량의 별 · 크기와 시간은 교육용으로 조정했습니다.',
 ]
 function makeScene(host: HTMLDivElement, t: Target, mode: number, scale: boolean, when: Date, low: boolean) {
   const scene = new T.Scene(),
@@ -216,6 +222,20 @@ function makeScene(host: HTMLDivElement, t: Target, mode: number, scale: boolean
       }
       if (star) {
         halo(g, r * 1.22, bv === undefined ? '#ff822a' : color)
+        if (mode === 0) {
+          const arc = mesh(
+            g,
+            new T.TorusGeometry(0.18 * r, 0.011 * r, 9, 52, Math.PI),
+            new T.MeshBasicMaterial({ color: 0xff8544, transparent: true }),
+          )
+          arc.position.set(0, 0.98 * r, 0)
+          mixers.push((sec) => {
+            const pulse = Math.pow(0.5 + 0.5 * Math.sin(sec * 1.4), 3)
+            arc.scale.set(1, 0.2 + pulse, 1)
+            arc.rotation.y = sec * 0.23
+            arc.material.opacity = 0.18 + 0.78 * pulse
+          })
+        }
         const plasma = cloud(
           g,
           10000,
@@ -285,7 +305,44 @@ function makeScene(host: HTMLDivElement, t: Target, mode: number, scale: boolean
     )
   }
   let extent = 1.38
-  if (mode === 8) {
+  if (mode === 10 && stellar[t.id]) {
+    const ratio = stellar[t.id].ratio,
+      r = Math.max(1, ratio)
+    globe(root, 'Sun', 1 / r).position.x = -(ratio + 0.2) / r
+    globe(root, t.id, ratio / r, false, t.bv).position.x = 1.2 / r
+    extent = (1.28 * (ratio + 1.3)) / r
+  } else if (mode === 11) {
+    const stage = document.createElement('span')
+    stage.className = 'starStage'
+    host.appendChild(stage)
+    labels.push({ point: new T.Vector3(), el: stage })
+    const star = globe(root, 'Sun', 1)
+    const surface = star.children[0] as T.Mesh<T.SphereGeometry, T.MeshBasicMaterial>
+    const shell = cloud(root, low ? 3000 : 11000, 0.018, () => {
+      const p = new T.Vector3().randomDirection().multiplyScalar(0.9 + 0.4 * rnd())
+      return [p.x, p.y, p.z, new T.Color(rnd() > 0.65 ? '#a99aff' : '#4fe5ff')]
+    })
+    let previous = ''
+    mixers.push((sec) => {
+      const age = ((sec % 22) + 22) % 22,
+        giant = T.MathUtils.smoothstep(age, 4, 10),
+        remnant = T.MathUtils.smoothstep(age, 11, 15)
+      const phase = age < 4 ? '주계열성' : age < 11 ? '적색거성' : age < 17 ? '행성상 성운' : '백색왜성'
+      if (previous !== phase) {
+        stage.textContent = phase
+        previous = phase
+      }
+      surface.material.color
+        .copy(new T.Color('#fff3ce'))
+        .lerp(new T.Color('#ff4326'), giant)
+        .lerp(new T.Color('#d6faff'), remnant)
+      star.scale.setScalar(0.46 + 0.65 * giant - 1.01 * remnant)
+      shell.scale.setScalar(0.83 + remnant * 0.55 + (age - 11) * 0.03)
+      shell.material.opacity = remnant * (1 - T.MathUtils.smoothstep(age, 16, 20)) * 0.85
+      shell.rotation.y = sec * 0.1
+    })
+    extent = 1.68
+  } else if (mode === 8) {
     const earthMode = t.id === 'Earth'
     globe(root, t.id, 0.42)
     const ids = earthMode ? (['Moon'] as const) : (['io', 'europa', 'ganymede', 'callisto'] as const)
@@ -428,6 +485,12 @@ function makeScene(host: HTMLDivElement, t: Target, mode: number, scale: boolean
     geo.position.sub(box.getCenter(new T.Vector3()))
     extent = box.getSize(new T.Vector3()).length() * 0.66
   } else if (!physical[t.id] && t.kind !== '항성') {
+    if (t.kind === '성운') {
+      const volume = nebulaVolume(low)
+      volume.scale.setScalar(2.05)
+      root.add(volume)
+      mixers.push((sec) => (volume.material.uniforms.phase.value = sec * 0.35))
+    }
     galaxy(root, t.kind)
     extent = 2.25
   } else {
@@ -590,6 +653,7 @@ export default function Explorer({
               : mode === 0 && (!physical[t.id] || t.id === 'Sun')
                 ? '교육용 3D 재구성 · 실제 관측 사진과 다릅니다'
                 : info[mode]}{' '}
+          {mode === 10 && stellar[t.id] && ' · ' + t.name + ' 지름은 태양의 ' + stellar[t.id].ratio + '배'}
           {(mode === 8 || mode === 3) && ' · 1×에서 초당 하루'}{' '}
           {mode === 3 && (
             <button className="text" onClick={() => setScale(!scale)}>
@@ -602,7 +666,9 @@ export default function Explorer({
             ((i === 1 || i === 2) && !physical[t.id]) ||
             (i === 2 && t.id === 'Earth') ||
             (i === 8 && !['Earth', 'Jupiter'].includes(t.id)) ||
-            (i === 9 && t.id !== 'Moon') ? null : (
+            (i === 9 && t.id !== 'Moon') ||
+            (i === 10 && !stellar[t.id]) ||
+            (i === 11 && t.kind !== '항성' && t.id !== 'Sun') ? null : (
               <button className={mode === i ? 'active' : ''} key={n} onClick={() => setMode(i)}>
                 {n}
               </button>

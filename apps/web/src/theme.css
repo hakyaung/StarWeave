@@ -746,6 +746,18 @@ article {
 .viewport canvas {
   display: block;
 }
+.starStage {
+  position: absolute;
+  left: 50%;
+  bottom: 5%;
+  translate: -50%;
+  pointer-events: none;
+  border-radius: 30px;
+  font-size: 15px;
+  color: #ddedff;
+  background: #091329cc;
+  padding: 9px 16px;
+}
 .lunar {
   position: absolute;
   pointer-events: none;
