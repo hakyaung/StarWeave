@@ -17,6 +17,15 @@ buildscript {
 
 apply from: "variables.gradle"
 
+// Use the same API 36 tools for the app and every Capacitor library.
+subprojects { module ->
+    ['com.android.application', 'com.android.library'].each { plugin ->
+        module.pluginManager.withPlugin(plugin) {
+            module.android.buildToolsVersion = rootProject.ext.androidBuildTools
+        }
+    }
+}
+
 allprojects {
     repositories {
         google()

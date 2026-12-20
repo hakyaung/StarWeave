@@ -57,7 +57,8 @@ npm.cmd run mobile
 
 웹을 빌드하고 `apps/mobile/android`와 `apps/mobile/ios`에 동기화합니다. 이 단계로 APK나 IPA가 생성되지는 않습니다.
 
-- Android는 Android Studio에서 `apps/mobile/android`를 열어 JDK 21과 Android SDK 36 환경에서 빌드합니다. Windows에서는 해당 폴더에서 `.\gradlew.bat assembleDebug`를 사용할 수 있습니다.
+- Android는 JDK 21, SDK Platform 36, Build Tools 36.0.0을 사용합니다. `ANDROID_HOME`이 비어 있으면 `apps/mobile/android/local.properties`에서 `sdk.dir`을 실제 SDK 폴더로 지정합니다. 예를 들어 이 PC에서는 `sdk.dir=C\:/Program Files (x86)/Android/android-sdk`입니다. 이 파일은 Git에서 제외합니다.
+- Windows에서는 `apps/mobile/android`에서 `.\gradlew.bat :app:assembleDebug :app:testDebugUnitTest :app:lintDebug`로 빌드와 검사를 실행합니다. 결과물은 `app/build/outputs/apk/debug/app-debug.apk`입니다. 승인된 테스트 기기가 연결된 경우 `.\gradlew.bat :app:connectedDebugAndroidTest`로 기기 테스트를 실행할 수 있습니다.
 - iOS는 macOS에서 Xcode로 `apps/mobile/ios/App/App.xcodeproj`를 열고 Swift 패키지와 서명 팀을 확인한 뒤 기기에서 실행합니다.
 - 웹 화면을 수정한 뒤에는 다시 동기화합니다. 캐시된 웹 빌드와 개인 서명 키는 Git에서 제외합니다.
 
