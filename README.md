@@ -58,7 +58,7 @@ npm.cmd run mobile
 웹을 빌드하고 `apps/mobile/android`와 `apps/mobile/ios`에 동기화합니다. 이 단계로 APK나 IPA가 생성되지는 않습니다.
 
 - Android는 JDK 21, SDK Platform 36, Build Tools 36.0.0을 사용합니다. `ANDROID_HOME`이 비어 있으면 `apps/mobile/android/local.properties`에서 `sdk.dir`을 실제 SDK 폴더로 지정합니다. 예를 들어 이 PC에서는 `sdk.dir=C\:/Program Files (x86)/Android/android-sdk`입니다. 이 파일은 Git에서 제외합니다.
-- Windows에서는 `apps/mobile/android`에서 `.\gradlew.bat :app:assembleDebug :app:testDebugUnitTest :app:lintDebug`로 빌드와 검사를 실행합니다. 결과물은 `app/build/outputs/apk/debug/app-debug.apk`입니다. 승인된 테스트 기기가 연결된 경우 `.\gradlew.bat :app:connectedDebugAndroidTest`로 기기 테스트를 실행할 수 있습니다.
+- Windows에서는 `apps/mobile/android`에서 `.\gradlew.bat :app:assembleDebug :app:testDebugUnitTest :app:lintDebug`로 빌드와 검사를 실행합니다. 결과물은 `app/build/outputs/apk/debug/app-debug.apk`입니다. 첫 실행 시 Gradle과 Robolectric이 라이브러리 및 테스트용 Android 프레임워크를 내려받습니다. 승인된 테스트 기기가 연결된 경우 `.\gradlew.bat :app:connectedDebugAndroidTest`로 기기 테스트를 실행할 수 있습니다.
 - iOS는 macOS에서 Xcode로 `apps/mobile/ios/App/App.xcodeproj`를 열고 Swift 패키지와 서명 팀을 확인한 뒤 기기에서 실행합니다.
 - 웹 화면을 수정한 뒤에는 다시 동기화합니다. 캐시된 웹 빌드와 개인 서명 키는 Git에서 제외합니다.
 
@@ -70,7 +70,22 @@ npm.cmd run check
 npm.cmd run mobile
 ```
 
-`check`는 단위 테스트, TypeScript 검사, 배포 빌드, Chrome 자동화 테스트를 실행합니다. Chrome이 기본 위치에 없으면 `CHROME_PATH`를 지정합니다. 화면 검수 결과는 로컬 `artifacts/`에 저장합니다. 사진 검증 방법과 아직 남은 범위는 아래 문서에 있습니다.
+`check`는 천문 계산·사진 분석·API 테스트, TypeScript 검사, 배포 빌드, Chrome 자동화 테스트를 실행합니다. Chrome이 기본 위치에 없으면 `CHROME_PATH`를 지정합니다. 화면 검수 결과는 로컬 `artifacts/`에 저장합니다.
+
+Android 디버그와 릴리스를 모두 검사하려면 `npm.cmd run mobile`을 완료한 뒤 프로젝트 루트에서 다음 명령을 실행하세요.
+
+```powershell
+Push-Location apps/mobile/android
+try {
+    .\gradlew.bat :app:testDebugUnitTest :app:testReleaseUnitTest :app:lintDebug :app:lintRelease :app:assembleDebug :app:assembleDebugAndroidTest :app:assembleRelease :app:bundleRelease
+    if ($LASTEXITCODE -ne 0) { throw 'Android build failed' }
+} finally {
+    Pop-Location
+}
+.\scripts\verify-android.ps1
+```
+
+검증 스크립트는 Lint 보고서, 디버그 서명, 두 APK의 정렬과 설치 조건을 확인하고 APK 두 개와 AAB 안의 웹 파일을 SHA-256으로 대조합니다. 릴리스 APK와 AAB는 서명 전 검사용입니다. Android 앱은 포함된 웹 파일을 직접 읽고 웹 브라우저에서만 서비스 워커를 사용합니다. 사진 검증 방법과 아직 남은 범위는 아래 문서에 있습니다.
 
 - [구현 구조 및 데이터 흐름](docs/architecture.md)
 - [구현 현황과 검수 항목](docs/verification.md)

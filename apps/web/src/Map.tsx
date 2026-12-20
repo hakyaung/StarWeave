@@ -163,6 +163,7 @@ export async function startAR(
   video: HTMLVideoElement,
   onAim: (a: Aim) => void,
   onError: (msg: string) => void,
+  signal: AbortSignal,
   low = false,
 ) {
   const orientation = window.DeviceOrientationEvent as typeof DeviceOrientationEvent & {
@@ -173,25 +174,32 @@ export async function startAR(
   if (!orientation) throw Error('방향 센서가 없는 기기입니다. 가상 모드에서 화면을 드래그하세요.')
   if (orientation.requestPermission && (await orientation.requestPermission(true)) !== 'granted')
     throw Error('방향 센서 권한이 필요합니다.')
+  if (signal.aborted) return
   const stream = await navigator.mediaDevices.getUserMedia({
     video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 } },
     audio: false,
   })
-  video.srcObject = stream
-  try {
-    await video.play()
-  } catch (e) {
+  // Permission prompts can finish after the user has already left AR.
+  const release = () => {
     stream.getTracks().forEach((t) => t.stop())
-    throw e
+    if (video.srcObject === stream) video.srcObject = null
   }
+  if (signal.aborted) return release()
+  signal.addEventListener('abort', release, { once: true })
+  for (const track of stream.getVideoTracks()) {
+    track.addEventListener('ended', () => onError('카메라 연결이 끊겨 가상 하늘로 돌아왔습니다.'), { signal })
+  }
+  video.srcObject = stream
+  await video.play()
+  if (signal.aborted) return
   let prev: Aim | undefined,
     last = 0,
     absolute = false
   function orient(e: DeviceOrientationEvent) {
     const heading = (e as DeviceOrientationEvent & { webkitCompassHeading?: number }).webkitCompassHeading
+    if (e.alpha === null || e.beta === null || e.gamma === null) return
     if (e.absolute || (heading != null && heading >= 0)) absolute = true
     else if (absolute) return
-    if (e.alpha === null || e.beta === null || e.gamma === null) return
     const now = performance.now()
     if (now - last < (low ? 32 : 15)) return
     last = now
@@ -208,18 +216,11 @@ export async function startAR(
     prev = next
     onAim(next)
   }
-  const absoluteHandler = orient as EventListener
-  window.addEventListener('deviceorientationabsolute', absoluteHandler)
-  window.addEventListener('deviceorientation', orient)
+  window.addEventListener('deviceorientationabsolute', orient as EventListener, { signal })
+  window.addEventListener('deviceorientation', orient, { signal })
   const timeout = setTimeout(() => {
     if (!prev) onError('방향 센서 신호가 없어 가상 하늘로 돌아왔습니다.')
     else if (!absolute) onError('relative')
   }, 3000)
-  return () => {
-    clearTimeout(timeout)
-    window.removeEventListener('deviceorientationabsolute', absoluteHandler)
-    window.removeEventListener('deviceorientation', orient)
-    stream.getTracks().forEach((t) => t.stop())
-    video.srcObject = null
-  }
+  signal.addEventListener('abort', () => clearTimeout(timeout), { once: true })
 }

@@ -58,6 +58,15 @@ try {
     await page.locator('canvas.sky').waitFor()
     await shot('sky')
     await click('서울특별시')
+    await ctx.grantPermissions([])
+    await click('현재 위치 사용')
+    await page.getByText(/위치 권한을 확인/).waitFor()
+    await ctx.setGeolocation({ latitude: 35.1796, longitude: 129.0756 })
+    await ctx.grantPermissions(['geolocation'])
+    await click('현재 위치 사용')
+    await click('현재 위치')
+    assert.equal(await page.locator('input[name=lat]').inputValue(), '35.1796')
+    assert.equal(await page.locator('input[name=lon]').inputValue(), '129.0756')
     await click('부산광역시')
     await click('부산광역시')
     await page.locator('aside').getByRole('button', { name: '서울특별시' }).click()
@@ -158,15 +167,51 @@ try {
       .getByRole('status')
       .filter({ hasText: /카메라|방향 센서/ })
       .waitFor()
+    // The location-only permission set denies motion too. Release it for the camera tests.
+    await ctx.clearPermissions()
+    await click('AR 관측')
+    await page
+      .getByRole('status')
+      .filter({ hasText: /카메라 권한/ })
+      .waitFor()
     await page.evaluate(async () => {
       const image = document.createElement('canvas')
       image.width = 720
       image.height = 1280
       image.getContext('2d').fillRect(0, 0, 720, 1280)
-      const stream = image.captureStream(10)
-      Object.defineProperty(navigator.mediaDevices, 'getUserMedia', { value: async () => stream })
-      window.testCamera = stream
+      Object.defineProperty(navigator.mediaDevices, 'getUserMedia', {
+        value: async () => {
+          const stream = image.captureStream(10)
+          image.getContext('2d').fillRect(0, 0, 720, 1280)
+          if (window.delayCamera) {
+            window.delayCamera = false
+            window.pendingCamera = stream
+            await new Promise((resolve) => {
+              window.allowCamera = resolve
+            })
+          } else window.testCamera = stream
+          return stream
+        },
+      })
+      window.delayCamera = true
     })
+    // Cancel while the camera prompt is outstanding. A late stream may not
+    // displace the next session or attach itself to a backgrounded page.
+    await click('AR 관측')
+    await page.waitForFunction(() => !!window.allowCamera)
+    await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide')))
+    await click('AR 관측')
+    await page.getByText('가상 하늘', { exact: true }).waitFor()
+    await page.evaluate(() => window.allowCamera())
+    await page.waitForFunction(() => window.pendingCamera.getTracks()[0].readyState === 'ended')
+    assert.ok(await page.evaluate(() => document.querySelector('video').srcObject === window.testCamera))
+    await page.evaluate(() => window.testCamera.getVideoTracks()[0].dispatchEvent(new Event('ended')))
+    await page.getByText(/카메라 연결이 끊겨/).waitFor()
+    assert.ok(await page.evaluate(() => document.querySelector('video').srcObject === null))
+    await click('AR 관측')
+    await page.getByText('가상 하늘', { exact: true }).waitFor()
+    await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide')))
+    await page.waitForFunction(() => window.testCamera.getTracks()[0].readyState === 'ended')
     await click('AR 관측')
     await page.getByText('가상 하늘', { exact: true }).waitFor()
     await page.evaluate(() =>
@@ -188,6 +233,20 @@ try {
     await ctx.setOffline(true)
     await page.reload({ waitUntil: 'domcontentloaded' })
     await page.locator('canvas.sky').waitFor()
+    await click('사진 분석')
+    await page
+      .locator('input[type=file]')
+      .first()
+      .setInputFiles({
+        name: 'blank.png',
+        mimeType: 'image/png',
+        buffer: Buffer.from(
+          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+          'base64',
+        ),
+      })
+    await page.getByText(/별 후보 0개/).waitFor()
+    await click('닫기')
     await click('3D 탐험')
     await page.locator('.viewport canvas').waitFor()
     console.log(name, 'passed including offline reload')

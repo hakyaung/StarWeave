@@ -3,5 +3,6 @@
   "appName": "StarWeave",
   "webDir": "../web/dist",
   "backgroundColor": "#030712",
+  "android": { "resolveServiceWorkerRequests": false },
   "ios": { "contentInset": "never" }
 }

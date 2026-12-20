@@ -54,7 +54,7 @@ const server = createServer(async (req, res) => {
       parts.push(chunk)
     }
     input = JSON.parse(Buffer.concat(parts))
-    if (!input || typeof input !== 'object') throw Error()
+    if (!input || typeof input !== 'object' || Array.isArray(input)) throw Error()
   } catch {
     return error(400, '잘못된 요청입니다.')
   }
@@ -106,7 +106,7 @@ const server = createServer(async (req, res) => {
       })
       if (!result.ok) throw Error()
       const answer = (await result.json()).choices?.[0]?.message?.content
-      if (!answer) throw Error()
+      if (typeof answer !== 'string' || !answer.trim()) throw Error()
       return send(200, { answer })
     }
     if (!['/api/signup', '/api/login'].includes(req.url)) return error(404, '경로를 찾을 수 없습니다.')
@@ -134,4 +134,7 @@ const server = createServer(async (req, res) => {
     return error(502, '요청을 처리하지 못했습니다.')
   }
 })
-server.listen(Number(env.PORT || 4488), '127.0.0.1', () => console.log('StarWeave API ready'))
+server.listen(Number(env.PORT || 4488), '127.0.0.1', () => {
+  console.log('StarWeave API ready')
+  process.send?.({ port: server.address().port })
+})

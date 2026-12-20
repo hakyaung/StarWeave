@@ -140,9 +140,8 @@ function App() {
     [bias, setBias] = useState({ az: 0, alt: 0 }),
     [cameraFov, setCameraFov] = useStored('lens', 67)
   const video = useRef<HTMLVideoElement>(null),
-    cleanup = useRef<() => void>(undefined),
-    message = useRef<ReturnType<typeof setTimeout>>(undefined),
-    ticket = useRef(0)
+    session = useRef<AbortController>(undefined),
+    message = useRef<ReturnType<typeof setTimeout>>(undefined)
   const f = useMemo(() => frame(new Date(time), site), [site, time])
   const [manual, setManual] = useState<View>(() => initialView(f))
   const view = useMemo(
@@ -223,22 +222,22 @@ function App() {
     setPanel(p)
   }
   function stop() {
-    ticket.current++
-    cleanup.current?.()
-    cleanup.current = undefined
+    session.current?.abort()
+    session.current = undefined
     setAR(false)
     setAim(undefined)
     setBusy(false)
   }
   async function start(offset = { az: 0, alt: 0 }) {
-    if (ar || busy) {
+    if (session.current) {
       stop()
       return
     }
-    const id = ++ticket.current
+    const controller = new AbortController()
+    session.current = controller
     setBusy(true)
     try {
-      const release = await startAR(
+      await startAR(
         video.current!,
         setAim,
         (err) => {
@@ -248,25 +247,23 @@ function App() {
             notify(err)
           }
         },
+        controller.signal,
         low,
       )
-      if (ticket.current !== id) {
-        release()
-        return
-      }
-      cleanup.current = release
+      if (controller.signal.aborted) return
+      setBusy(false)
       setAR(true)
       setBias(offset)
       setRate(1)
       setTime(Date.now())
     } catch (e) {
+      if (controller.signal.aborted) return
+      stop()
       notify(
         e instanceof Error && e.name === 'Error'
           ? e.message
           : '카메라 권한과 후면 카메라를 확인하세요. 가상 모드를 유지합니다.',
       )
-    } finally {
-      setBusy(false)
     }
   }
   function changeSite(s: Site) {
@@ -311,13 +308,13 @@ function App() {
       notify('1800년부터 2200년 사이로 선택하세요.')
       return
     }
-    if (ar) stop()
+    if (session.current) stop()
     setTime(+d)
     setRate(0)
     close()
   }
   function show3d(t: Target) {
-    if (ar) stop()
+    if (session.current) stop()
     setExplore(t)
     close()
   }
@@ -377,7 +374,7 @@ function App() {
     document.addEventListener('visibilitychange', hide)
     window.addEventListener('pagehide', stop)
     return () => {
-      cleanup.current?.()
+      session.current?.abort()
       v.removeEventListener('resize', resize)
       window.removeEventListener('resize', resize)
       document.removeEventListener('visibilitychange', hide)

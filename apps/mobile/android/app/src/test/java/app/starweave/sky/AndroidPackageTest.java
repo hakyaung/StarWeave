@@ -6,6 +6,8 @@ import static org.junit.Assert.assertTrue;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import javax.xml.parsers.DocumentBuilderFactory;
@@ -55,5 +57,33 @@ public class AndroidPackageTest {
             }
         }
         assertTrue("Allow installation on tablets without a camera", optional);
+    }
+
+    @Test
+    public void backupRulesExcludeObservationsOnBothSidesOfAndroid12() throws Exception {
+        var parser = DocumentBuilderFactory.newInstance().newDocumentBuilder();
+        var manifest = parser.parse(SOURCE.resolve("AndroidManifest.xml").toFile());
+        Element app = (Element) manifest.getElementsByTagName("application").item(0);
+        assertEquals("false", app.getAttribute("android:allowBackup"));
+        assertEquals("@xml/backup_rules", app.getAttribute("android:fullBackupContent"));
+        assertEquals("@xml/data_extraction_rules", app.getAttribute("android:dataExtractionRules"));
+        Path xml = SOURCE.resolve("res/xml");
+        var legacy = parser.parse(xml.resolve("backup_rules.xml").toFile());
+        var modern = parser.parse(xml.resolve("data_extraction_rules.xml").toFile());
+        assertEquals("full-backup-content", legacy.getDocumentElement().getTagName());
+        for (Element rule : new Element[] {
+            legacy.getDocumentElement(),
+            (Element) modern.getElementsByTagName("cloud-backup").item(0),
+            (Element) modern.getElementsByTagName("device-transfer").item(0)
+        }) {
+            Set<String> excluded = new HashSet<>();
+            NodeList exclusions = rule.getElementsByTagName("exclude");
+            for (int i = 0; i < exclusions.getLength(); i++) {
+                Element exclude = (Element) exclusions.item(i);
+                if (".".equals(exclude.getAttribute("path"))) excluded.add(exclude.getAttribute("domain"));
+            }
+            assertTrue(rule.getTagName(), excluded.containsAll(
+                Set.of("root", "file", "database", "sharedpref", "external")));
+        }
     }
 }
