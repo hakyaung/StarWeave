@@ -1,0 +1,13 @@
+Constellation illustrations by Johan Meuris (Jomejome), https://www.johanmeuris.eu/
+Original, unmodified PNGs from https://github.com/Stellarium/stellarium/tree/master/skycultures/modern/illustrations
+Distributed independently under the Free Art License https://artlibre.org/licence/lal/en/
+Image anchors extracted from the Modern sky culture by the Stellarium team (index.json), CC BY-SA 4.0.
+https://github.com/Stellarium/stellarium/blob/master/skycultures/modern/description.md
+Three extra stellar anchor coordinates from HYG 4.1 by David Nash. Anchor data CC BY-SA 4.0, https://creativecommons.org/licenses/by-sa/4.0/
+Comet coordinates and test references from NASA/JPL Horizons, https://ssd.jpl.nasa.gov/horizons/
+Planetary Fact Sheet, NASA NSSDC, https://nssdc.gsfc.nasa.gov/planetary/factsheet/
+Lunar sites, NASA LROC, https://www.nasa.gov/wp-content/uploads/2023/10/south-pole.pdf
+Satellite elements on request from CelesTrak, https://celestrak.org/
+Meteor radiant positions from IMO Meteor Shower Calendar 2026, https://www.imo.net/files/meteor-shower/cal2026.pdf
+Optional sky survey cutouts are provided by HiPS2FITS at CDS, Strasbourg Observatory, France, https://alasky.cds.unistra.fr/hips-image-services/hips2fits
+Surveys: DSS2 (STScI), 2MASS (University of Massachusetts and IPAC/Caltech, funded by NASA and NSF), AllWISE (NASA/JPL-Caltech and UCLA).

@@ -1,0 +1,7 @@
+{
+  "appId": "app.starweave.sky",
+  "appName": "StarWeave",
+  "webDir": "../web/dist",
+  "backgroundColor": "#030712",
+  "ios": { "contentInset": "never" }
+}

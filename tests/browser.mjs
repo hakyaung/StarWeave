@@ -1,0 +1,199 @@
+import { chromium } from 'playwright-core'
+import { preview } from 'vite'
+import { existsSync, mkdirSync } from 'node:fs'
+import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
+mkdirSync('artifacts', { recursive: true })
+const api = spawn(process.execPath, ['services/api/server.mjs'], {
+  env: { ...process.env, DB_FILE: ':memory:', PORT: '4491', ALLOWED_ORIGINS: 'http://127.0.0.1:4192' },
+  windowsHide: true,
+})
+const server = await preview({
+  root: 'apps/web',
+  preview: { host: '127.0.0.1', port: 4192, strictPort: true, proxy: { '/api': 'http://127.0.0.1:4491' } },
+})
+const browser = await chromium.launch({
+  executablePath:
+    process.env.CHROME_PATH ||
+    [
+      'C:/Program Files/Google/Chrome/Application/chrome.exe',
+      '/usr/bin/chromium',
+      '/usr/bin/google-chrome',
+      '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+    ].find((f) => existsSync(f)),
+  headless: true,
+  args: ['--enable-unsafe-swiftshader'],
+})
+try {
+  const failures = []
+  for (const [name, width, height] of [
+    ['desktop', 1440, 900],
+    ['mobile', 390, 844],
+  ]) {
+    const ctx = await browser.newContext({
+      viewport: { width, height },
+      hasTouch: width < 600,
+      isMobile: width < 600,
+      timezoneId: 'Asia/Seoul',
+      locale: 'ko-KR',
+    })
+    const page = await ctx.newPage()
+    page.setDefaultTimeout(15000)
+    page.on('pageerror', (err) => {
+      failures.push(err.message)
+      console.error('pageerror', err)
+    })
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') {
+        console.error(msg.text().slice(0, 800))
+        if (msg.text().includes('WebGL') || msg.text().includes('Shader')) failures.push(msg.text())
+      }
+    })
+    const shot = async (label) => {
+      await page.waitForTimeout(650)
+      await page.screenshot({ path: 'artifacts/' + name + '-' + label + '.png' })
+    }
+    const click = async (label) => page.getByRole('button', { name: label, exact: true }).first().click()
+    await page.goto('http://127.0.0.1:4192/', { waitUntil: 'networkidle' })
+    await page.locator('canvas.sky').waitFor()
+    await shot('sky')
+    await click('서울특별시')
+    await click('부산광역시')
+    await click('부산광역시')
+    await page.locator('aside').getByRole('button', { name: '서울특별시' }).click()
+    await page.locator('.context button').nth(1).click()
+    await page.locator('input[type=datetime-local]').fill('2026-12-20T02:09')
+    await click('지도에서 보기')
+    await page.getByText(/시간 여행 ·/).waitFor()
+    await shot('winter')
+    await page.locator('.live').click()
+    await click('실시간으로 돌아가기')
+    await click('천체 검색')
+    await page.getByPlaceholder('천체, 별자리, 카탈로그 번호 검색').fill('토성')
+    await page.locator('.item').first().click()
+    await shot('selected')
+    await click('상세 정보')
+    await page.getByPlaceholder('이 천체에 대해 질문하세요').fill('지구에서 얼마나 멀어요?')
+    await click('기기에서 확인')
+    await page.getByText(/빛은 지구까지/).waitFor()
+    await page.getByPlaceholder('관측한 모습과 느낌을 기록하세요').fill('테스트 기록')
+    await click('현재 관측 저장')
+    await page.getByText('나의 도감에 저장했습니다.').waitFor()
+    await page.locator('aside .primary').first().click()
+    await page.locator('.viewport canvas').waitFor()
+    await shot('saturn')
+    await click('지구')
+    await shot('earth')
+    if (name === 'desktop') {
+      for (const [target, mode, label] of [
+        ['목성', '위성 궤도', 'moons'],
+        ['달', '달 착륙지', 'apollo'],
+        ['화성', '내부 구조', 'section'],
+        ['시리우스', '외형', 'star'],
+        ['궁수자리 A*', '외형', 'blackhole'],
+        ['안드로메다 은하', '외형', 'galaxy'],
+      ]) {
+        await click(target)
+        await click(mode)
+        await shot(label)
+      }
+    }
+    await click('태양계')
+    await shot('orbits')
+    await click('닫기')
+    await click('나의 도감')
+    await page.getByText('테스트 기록').waitFor()
+    await click('닫기')
+    await click('오늘의 하늘')
+    await page.getByText('다가오는 천문 현상').waitFor()
+    await shot('tonight')
+    await click('닫기')
+    await click('사진 분석')
+    await page
+      .locator('input[type=file]')
+      .first()
+      .setInputFiles({
+        name: 'empty.png',
+        mimeType: 'image/png',
+        buffer: Buffer.from(
+          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+          'base64',
+        ),
+      })
+    await page.getByText(/별 후보 0개/).waitFor()
+    if (name === 'desktop' && existsSync('.cache/orion.jpg')) {
+      await page.locator('input[type=file]').first().setInputFiles('.cache/orion.jpg')
+      await page.getByText(/RMS 각오차/).waitFor({ timeout: 60000 })
+      await page.getByText('베텔게우스', { exact: true }).waitFor()
+      await shot('solved')
+    }
+    await click('닫기')
+    await page.locator('.tools button').first().click()
+    await page.getByRole('switch', { name: '황도', exact: true }).click()
+    await page.getByRole('switch', { name: '별자리 일러스트' }).click()
+    await click('닫기')
+    await click('하늘 관측')
+    await page.locator('.controls button').last().click()
+    await shot('art')
+    await page.locator('header .round').click()
+    await click('내 계정 및 기기 데이터')
+    await page.locator('input[name=user]').fill('demo_' + name)
+    await page.locator('input[name=password]').fill('local-demo-test-6246')
+    await click('가입하기')
+    await page.getByText('로그아웃').waitFor()
+    await click('로그아웃')
+    await page.locator('input[name=user]').fill('demo_' + name)
+    await page.locator('input[name=password]').fill('local-demo-test-6246')
+    await click('로그인')
+    await page.getByText('로그아웃').waitFor()
+    page.once('dialog', (d) => d.accept())
+    await click('계정 및 기기 데이터 삭제')
+    await page.getByText('계정을 삭제했습니다.').waitFor()
+    await click('닫기')
+    await click('AR 관측')
+    await page
+      .getByRole('status')
+      .filter({ hasText: /카메라|방향 센서/ })
+      .waitFor()
+    await page.evaluate(async () => {
+      const image = document.createElement('canvas')
+      image.width = 720
+      image.height = 1280
+      image.getContext('2d').fillRect(0, 0, 720, 1280)
+      const stream = image.captureStream(10)
+      Object.defineProperty(navigator.mediaDevices, 'getUserMedia', { value: async () => stream })
+      window.testCamera = stream
+    })
+    await click('AR 관측')
+    await page.getByText('가상 하늘', { exact: true }).waitFor()
+    await page.evaluate(() =>
+      window.dispatchEvent(
+        new DeviceOrientationEvent('deviceorientationabsolute', {
+          alpha: 270,
+          beta: 90,
+          gamma: 0,
+          absolute: true,
+        }),
+      ),
+    )
+    await page.getByText('90.0°', { exact: true }).waitFor({ state: 'attached' })
+    await click('촬영한 사진 분석')
+    await page.getByText(/별 후보 0개/).waitFor()
+    assert.ok(await page.evaluate(() => window.testCamera.getVideoTracks()[0].readyState === 'ended'))
+    await click('닫기')
+    await page.evaluate(() => navigator.serviceWorker.ready.then(() => true))
+    await ctx.setOffline(true)
+    await page.reload({ waitUntil: 'domcontentloaded' })
+    await page.locator('canvas.sky').waitFor()
+    await click('3D 탐험')
+    await page.locator('.viewport canvas').waitFor()
+    console.log(name, 'passed including offline reload')
+    await ctx.close()
+  }
+  assert.deepEqual(failures, [])
+} finally {
+  await browser.close()
+  server.httpServer.closeAllConnections()
+  server.httpServer.close()
+  api.kill()
+}

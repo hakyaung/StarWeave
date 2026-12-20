@@ -1,0 +1,38 @@
+[
+  {
+    "body": "Moon",
+    "lat": 37.5665,
+    "lon": 126.978,
+    "time": "2026-12-19T15:00:00Z",
+    "az": 261.55839741,
+    "alt": 34.048223879,
+    "url": "https://ssd.jpl.nasa.gov/api/horizons.api?format=json&COMMAND=%27301%27&OBJ_DATA=NO&CENTER=%27coord%40399%27&COORD_TYPE=GEODETIC&SITE_COORD=%27126.978%2C37.5665%2C0%27&TLIST=%272026-12-19+15%3A00%27&TLIST_TYPE=%27CAL%27&QUANTITIES=%274%27&CSV_FORMAT=YES&ANG_FORMAT=DEG&APPARENT=AIRLESS&EXTRA_PREC=YES"
+  },
+  {
+    "body": "Mars",
+    "lat": -33.8688,
+    "lon": 151.2093,
+    "time": "2025-03-01T10:00:00Z",
+    "az": 8.769449277,
+    "alt": 29.754765542,
+    "url": "https://ssd.jpl.nasa.gov/api/horizons.api?format=json&COMMAND=%27499%27&OBJ_DATA=NO&CENTER=%27coord%40399%27&COORD_TYPE=GEODETIC&SITE_COORD=%27151.2093%2C-33.8688%2C0%27&TLIST=%272025-03-01+10%3A00%27&TLIST_TYPE=%27CAL%27&QUANTITIES=%274%27&CSV_FORMAT=YES&ANG_FORMAT=DEG&APPARENT=AIRLESS&EXTRA_PREC=YES"
+  },
+  {
+    "body": "Saturn",
+    "lat": 51.5,
+    "lon": -0.127,
+    "time": "2024-09-08T00:00:00Z",
+    "az": 179.320119887,
+    "alt": 30.97303076,
+    "url": "https://ssd.jpl.nasa.gov/api/horizons.api?format=json&COMMAND=%27699%27&OBJ_DATA=NO&CENTER=%27coord%40399%27&COORD_TYPE=GEODETIC&SITE_COORD=%27-0.127%2C51.5%2C0%27&TLIST=%272024-09-08+00%3A00%27&TLIST_TYPE=%27CAL%27&QUANTITIES=%274%27&CSV_FORMAT=YES&ANG_FORMAT=DEG&APPARENT=AIRLESS&EXTRA_PREC=YES"
+  },
+  {
+    "body": "Jupiter",
+    "lat": 40.71,
+    "lon": -74,
+    "time": "2025-01-01T02:00:00Z",
+    "az": 141.866797228,
+    "alt": 67.266585204,
+    "url": "https://ssd.jpl.nasa.gov/api/horizons.api?format=json&COMMAND=%27599%27&OBJ_DATA=NO&CENTER=%27coord%40399%27&COORD_TYPE=GEODETIC&SITE_COORD=%27-74%2C40.71%2C0%27&TLIST=%272025-01-01+02%3A00%27&TLIST_TYPE=%27CAL%27&QUANTITIES=%274%27&CSV_FORMAT=YES&ANG_FORMAT=DEG&APPARENT=AIRLESS&EXTRA_PREC=YES"
+  }
+]

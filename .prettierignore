@@ -1,0 +1,10 @@
+apps/mobile/android
+apps/mobile/ios
+apps/web/dist
+apps/web/public
+packages/astronomy/*.json
+packages/sky-renderer/*.json
+package-lock.json
+.cache
+artifacts
+node_modules
