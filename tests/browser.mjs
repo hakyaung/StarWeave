@@ -3,7 +3,22 @@ import { preview } from 'vite'
 import { existsSync, mkdirSync } from 'node:fs'
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
+import { seoul } from '../packages/astronomy/index.ts'
+import { wrap } from '../packages/astronomy/geometry.ts'
+import { declination } from '../packages/astronomy/magnetic.ts'
 mkdirSync('artifacts', { recursive: true })
+// CelesTrak is replaced by a station element set dated today, so no request leaves this machine.
+const now = new Date(),
+  year = now.getUTCFullYear(),
+  day = (+now - Date.UTC(year, 0, 1)) / 86400000 + 1
+const tle = [
+  'ISS (ZARYA)',
+  '1 25544U 98067A   ' +
+    String(year % 100).padStart(2, '0') +
+    day.toFixed(8).padStart(12, '0') +
+    '  .00016717  00000-0  10270-3 0  9994',
+  '2 25544  51.6400 208.9163 0006703 130.5360 325.0288 15.49815361    05',
+].join('\n')
 const api = spawn(process.execPath, ['services/api/server.mjs'], {
   env: { ...process.env, DB_FILE: ':memory:', PORT: '4491', ALLOWED_ORIGINS: 'http://127.0.0.1:4192' },
   windowsHide: true,
@@ -38,6 +53,13 @@ try {
       locale: 'ko-KR',
     })
     const page = await ctx.newPage()
+    await page.addInitScript((elements) => {
+      const fetchNetwork = window.fetch.bind(window)
+      window.fetch = (input, init) =>
+        String(input instanceof Request ? input.url : input).startsWith('https://celestrak.org/')
+          ? Promise.resolve(new Response(elements))
+          : fetchNetwork(input, init)
+    }, tle)
     page.setDefaultTimeout(15000)
     page.on('pageerror', (err) => {
       failures.push(err.message)
@@ -54,6 +76,12 @@ try {
       await page.screenshot({ path: 'artifacts/' + name + '-' + label + '.png' })
     }
     const click = async (label) => page.getByRole('button', { name: label, exact: true }).first().click()
+    const find = async (query, name) => {
+      await click('천체 검색')
+      await page.getByPlaceholder('천체, 별자리, 카탈로그 번호 검색').fill(query)
+      await page.locator('.item').filter({ hasText: name }).first().waitFor()
+      await click('닫기')
+    }
     await page.goto('http://127.0.0.1:4192/', { waitUntil: 'networkidle' })
     await page.locator('canvas.sky').waitFor()
     await shot('sky')
@@ -143,7 +171,11 @@ try {
     await page.locator('.tools button').first().click()
     await page.getByRole('switch', { name: '황도', exact: true }).click()
     await page.getByRole('switch', { name: '별자리 일러스트' }).click()
+    await page.getByRole('switch', { name: 'ISS 및 우주 정거장 · CelesTrak' }).click()
     await click('닫기')
+    // Comets and the satellite propagator arrive in their own chunks after the first frame.
+    await find('핼리', '핼리 혜성')
+    await find('국제우주정거장', '국제우주정거장')
     await click('하늘 관측')
     await page.locator('.controls button').last().click()
     await shot('art')
@@ -224,7 +256,10 @@ try {
         }),
       ),
     )
-    await page.getByText('90.0°', { exact: true }).waitFor({ state: 'attached' })
+    // The sensor reports magnetic east. The dial shows the true bearing in Seoul.
+    const east = wrap(90 + declination(seoul, new Date())).toFixed(1) + '°'
+    assert.notEqual(east, '90.0°')
+    await page.getByText(east, { exact: true }).waitFor({ state: 'attached' })
     await click('촬영한 사진 분석')
     await page.getByText(/별 후보 0개/).waitFor()
     assert.ok(await page.evaluate(() => window.testCamera.getVideoTracks()[0].readyState === 'ended'))
@@ -233,6 +268,14 @@ try {
     await ctx.setOffline(true)
     await page.reload({ waitUntil: 'domcontentloaded' })
     await page.locator('canvas.sky').waitFor()
+    await find('엥케', '엥케 혜성')
+    // Deleting the device data reset the layers. The propagator now loads from the offline cache.
+    await page.locator('.tools button').first().click()
+    const stations = page.getByRole('switch', { name: 'ISS 및 우주 정거장 · CelesTrak' })
+    assert.equal(await stations.getAttribute('aria-checked'), 'false')
+    await stations.click()
+    await click('닫기')
+    await find('국제우주정거장', '국제우주정거장')
     await click('사진 분석')
     await page
       .locator('input[type=file]')

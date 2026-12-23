@@ -16,7 +16,11 @@ for (const base of ['apps/mobile/android/app/src/main/res', 'apps/mobile/ios/App
       const mask = Buffer.from(
         `<svg width="${width}" height="${height}" viewBox="0 0 100 100"><rect x="2" y="2" width="96" height="96" rx="${radius}" fill="white"/></svg>`,
       )
-      await sharp(icon).ensureAlpha().composite([{ input: mask, blend: 'dest-in' }]).png().toFile(path)
+      await sharp(icon)
+        .ensureAlpha()
+        .composite([{ input: mask, blend: 'dest-in' }])
+        .png()
+        .toFile(path)
       continue
     }
     await sharp({ create: { width, height, channels: 3, background: '#070f23' } })

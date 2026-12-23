@@ -1,6 +1,9 @@
-import { stars } from '../astronomy'
 import { cross, dot, unit, rad, wrap, type Vec } from '../astronomy/geometry'
 export type Point = { x: number; y: number; flux: number }
+export type Reference = { id: string; vec: Vec }
+// Pairs are matched against the brightest catalog stars. The catalog is sorted by magnitude.
+// The photo worker receives this short list instead of bundling the whole catalog.
+export const references = (catalog: Reference[]) => catalog.slice(0, 1250).map(({ id, vec }) => ({ id, vec }))
 export function extract(pixels: Uint8ClampedArray, w: number, h: number) {
   const lum = new Float32Array(w * h),
     samples: Point[] = []
@@ -48,7 +51,6 @@ export type Solution = {
   hits: { id: string; index: number; err: number }[]
   rms: number
 }
-const cat = stars.slice(0, 1250)
 const angle = (a: Vec, b: Vec) => Math.acos(Math.min(1, Math.max(-1, dot(a, b)))) / rad
 function basis(a: Vec, b: Vec) {
   const c = unit(cross(a, b))
@@ -65,8 +67,15 @@ const triad: Vec[] = [
   [0, 1, 0],
   [0, 0, 1],
 ]
-export function solve(points: Point[], w: number, h: number, guess = 0): Solution | null {
+export function solve(
+  points: Point[],
+  w: number,
+  h: number,
+  catalog: Reference[],
+  guess = 0,
+): Solution | null {
   if (points.length < 7) return null
+  const cat = references(catalog)
   const n = Math.min(18, points.length),
     pairs: number[][] = Array.from({ length: 1000 }, () => [])
   const hash = new Map<number, number[]>()

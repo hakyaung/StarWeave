@@ -12,7 +12,7 @@ import {
   degree,
 } from '../../../packages/astronomy'
 import { delta, rad } from '../../../packages/astronomy/geometry'
-import { projectMatch, type Solution, type Point } from '../../../packages/plate-solving/solve'
+import { projectMatch, references, type Solution, type Point } from '../../../packages/plate-solving/solve'
 export default function Photo({
   choose,
   save,
@@ -216,7 +216,9 @@ export default function Photo({
         )
         setList(found)
       }
-      task.postMessage({ pixels, width: w, height: h, fov: field, auto: !fov }, [pixels.buffer])
+      task.postMessage({ pixels, width: w, height: h, fov: field, auto: !fov, catalog: references(stars) }, [
+        pixels.buffer,
+      ])
     } catch {
       fail()
     }

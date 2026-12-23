@@ -47,7 +47,7 @@ import {
   type Target,
   type Site,
 } from '../../../packages/astronomy'
-import { cometList, satellites, showers } from '../../../packages/astronomy/tracks'
+import { declination } from '../../../packages/astronomy/magnetic'
 import { delta, wrap, clamp, verticalField, type View } from '../../../packages/astronomy/geometry'
 import { flags, type Options } from '../../../packages/sky-renderer/sky'
 import { Sky, CompassDial, startAR, type Aim } from './Map'
@@ -56,6 +56,12 @@ import { records, writeRecords, useStored, type Entry } from './storage'
 const Explorer = lazy(() => import('./Explorer'))
 const Photo = lazy(() => import('./Photo'))
 const Account = lazy(() => import('./Account'))
+// Comet ephemerides and the SGP4 propagator load after the first frame or when their layer is shown.
+type Tracks = typeof import('../../../packages/astronomy/tracks')
+type Orbits = {
+  tle: string
+  satellites: (typeof import('../../../packages/astronomy/satellites'))['satellites']
+}
 const pages = {
   search: '천체 검색',
   layers: '지도 레이어',
@@ -126,7 +132,8 @@ function App() {
     [panel, setPanel] = useState<Page>(),
     [explore, setExplore] = useState<Target>()
   const [weather, setWeather] = useState<Weather>(),
-    [tle, setTle] = useState(''),
+    [tracks, setTracks] = useState<Tracks>(),
+    [orbits, setOrbits] = useState<Orbits>(),
     [note, setNote] = useState(''),
     [q, setQ] = useState(''),
     [entries, setEntries] = useState<Entry[]>([]),
@@ -143,6 +150,9 @@ function App() {
     session = useRef<AbortController>(undefined),
     message = useRef<ReturnType<typeof setTimeout>>(undefined)
   const f = useMemo(() => frame(new Date(time), site), [site, time])
+  const magnetic = useMemo(() => declination(site, new Date()), [site])
+  const north = useRef(magnetic)
+  north.current = magnetic
   const [manual, setManual] = useState<View>(() => initialView(f))
   const view = useMemo(
     () =>
@@ -158,11 +168,11 @@ function App() {
   )
   const extra = useMemo(
     () => [
-      ...(opts.meteor ? showers : []),
-      ...(opts.comet ? cometList(f.date) : []),
-      ...(opts.sat ? satellites(f, tle) : []),
+      ...(opts.meteor && tracks ? tracks.showers : []),
+      ...(opts.comet && tracks ? tracks.cometList(f.date) : []),
+      ...(opts.sat && orbits ? orbits.satellites(f, orbits.tle) : []),
     ],
-    [opts, f, tle],
+    [opts, f, tracks, orbits],
   )
   const all = useMemo(
     () => [
@@ -172,12 +182,11 @@ function App() {
       ...stars.slice(0, 80),
       ...deep,
       blackHole,
-      ...showers,
-      ...cometList(f.date),
+      ...(tracks ? [...tracks.showers, ...tracks.cometList(f.date)] : []),
       ...extra.filter((t) => t.kind === '위성'),
       ...stars.slice(80),
     ],
-    [f, extra],
+    [f, extra, tracks],
   )
   const selected = active ? (all.find((b) => b.id === active.id) ?? active) : undefined
   const pos = selected && f.position(selected)
@@ -249,6 +258,7 @@ function App() {
         },
         controller.signal,
         low,
+        () => north.current,
       )
       if (controller.signal.aborted) return
       setBusy(false)
@@ -364,6 +374,9 @@ function App() {
     records()
       .then(setEntries)
       .catch(() => notify('이 기기에서 도감 저장소를 열지 못했습니다.'))
+    import('../../../packages/astronomy/tracks')
+      .then(setTracks)
+      .catch(() => notify('혜성과 유성우 자료를 불러오지 못했습니다.'))
     const hide = () => {
       if (document.hidden) stop()
     }
@@ -382,17 +395,19 @@ function App() {
     }
   }, [])
   useEffect(() => {
-    if (!opts.sat || tle) return
+    if (!opts.sat || orbits) return
     let live = true
-    fetch('https://celestrak.org/NORAD/elements/gp.php?GROUP=stations&FORMAT=tle', {
-      signal: AbortSignal.timeout(10000),
-    })
-      .then((r) => r.text())
-      .then((t) => {
+    Promise.all([
+      fetch('https://celestrak.org/NORAD/elements/gp.php?GROUP=stations&FORMAT=tle', {
+        signal: AbortSignal.timeout(10000),
+      }).then((r) => r.text()),
+      import('../../../packages/astronomy/satellites'),
+    ])
+      .then(([tle, { satellites }]) => {
         if (!live) return
-        if (!t.includes('1 25544')) throw Error()
-        setTle(t)
-        if (!satellites(f, t).length) notify('선택한 날짜에 맞는 최근 궤도 자료가 없습니다.')
+        if (!tle.includes('1 25544')) throw Error()
+        setOrbits({ tle, satellites })
+        if (!satellites(f, tle).length) notify('선택한 날짜에 맞는 최근 궤도 자료가 없습니다.')
       })
       .catch(() => {
         if (live) notify('위성 궤도 자료를 가져오지 못했습니다.')
@@ -851,6 +866,10 @@ function App() {
                     화면에 표시한 천체는 예측 위치입니다. 검색으로 기준별을 선택하고 실제 별을 화면 중앙에
                     맞춘 뒤 정렬하세요.
                   </p>
+                  <p>
+                    나침반 방위에는 이 관측지의 자기 편각 {magnetic < 0 ? '서편' : '동편'}{' '}
+                    {degree(Math.abs(magnetic))}(WMM2025)를 반영해 진북 기준으로 표시합니다.
+                  </p>
                   {ar && selected && (
                     <button className="primary full" onClick={align}>
                       {selected.name}에 맞춰 정렬
@@ -872,8 +891,8 @@ function App() {
                     연출입니다. AR에서 태양을 직접 보지 마세요.
                   </p>
                   <p>
-                    Solar System Scope · D3-Celestial · Stellarium / Johan Meuris · HYG 4.1 · NASA JPL ·
-                    Astronomy Engine · Open-Meteo
+                    Solar System Scope · D3-Celestial · Stellarium / Johan Meuris · HYG 4.1 · NASA JPL · NOAA
+                    WMM · Astronomy Engine · Open-Meteo
                   </p>
                   <a href="/credits.txt" target="_blank" rel="noreferrer">
                     출처 및 라이선스 ↗

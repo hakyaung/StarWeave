@@ -11,11 +11,23 @@ const db = new DatabaseSync(env.DB_FILE || '.cache/starweave.sqlite')
 db.exec(
   'PRAGMA foreign_keys=ON;CREATE TABLE IF NOT EXISTS users (name TEXT PRIMARY KEY, salt TEXT, password BLOB);CREATE TABLE IF NOT EXISTS sessions (hash TEXT PRIMARY KEY, name TEXT REFERENCES users(name) ON DELETE CASCADE, expires INTEGER);',
 )
-const counts = new Map()
+const counts = new Map(),
+  questions = new Map()
 setInterval(() => {
   counts.clear()
   db.prepare('DELETE FROM sessions WHERE expires < ?').run(Date.now())
 }, 60000).unref()
+setInterval(() => questions.clear(), 3600000).unref()
+// Number of reverse proxies in front of this server. Each appends the address it was called from.
+const proxies = Math.max(0, Math.trunc(Number(env.TRUST_PROXY) || 0))
+const guideLimit = Math.max(1, Math.trunc(Number(env.GUIDE_LIMIT) || 20))
+function client(req) {
+  const chain = String(req.headers['x-forwarded-for'] || '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean)
+  return proxies && chain.length >= proxies ? chain[chain.length - proxies] : req.socket.remoteAddress
+}
 const origins = (
   env.ALLOWED_ORIGINS ||
   'http://localhost:5173,http://localhost:4173,http://127.0.0.1:5173,http://127.0.0.1:4173'
@@ -40,7 +52,7 @@ const server = createServer(async (req, res) => {
   }
   if (req.method !== 'POST' || req.headers['content-type']?.split(';')[0] !== 'application/json')
     return error(400, 'JSON POST 요청만 지원합니다.')
-  const ip = req.socket.remoteAddress,
+  const ip = client(req),
     n = (counts.get(ip) || 0) + 1
   counts.set(ip, n)
   if (n > 40) return error(429, '잠시 후 다시 시도하세요.')
@@ -82,8 +94,14 @@ const server = createServer(async (req, res) => {
     }
     if (req.url === '/api/guide') {
       if (!env.GUIDE_URL || !env.GUIDE_MODEL) return error(503, 'AI 모델이 연결되지 않았습니다.')
+      // The model key is billed to the operator, so only signed-in accounts may spend it.
+      if (!current) return error(401, 'AI 가이드는 로그인한 계정에서 사용할 수 있습니다.')
       if (typeof input.question !== 'string' || !input.question.trim() || input.question.length > 400)
         return error(400, '질문을 확인하세요.')
+      const asked = (questions.get(current) || 0) + 1
+      if (asked > guideLimit)
+        return error(429, '이번 시간의 AI 질문 한도를 모두 사용했습니다. 1시간 안에 다시 시도하세요.')
+      questions.set(current, asked)
       const result = await fetch(env.GUIDE_URL, {
         method: 'POST',
         headers: {

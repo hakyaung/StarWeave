@@ -11,3 +11,4 @@ Satellite elements on request from CelesTrak, https://celestrak.org/
 Meteor radiant positions from IMO Meteor Shower Calendar 2026, https://www.imo.net/files/meteor-shower/cal2026.pdf
 Optional sky survey cutouts are provided by HiPS2FITS at CDS, Strasbourg Observatory, France, https://alasky.cds.unistra.fr/hips-image-services/hips2fits
 Surveys: DSS2 (STScI), 2MASS (University of Massachusetts and IPAC/Caltech, funded by NASA and NSF), AllWISE (NASA/JPL-Caltech and UCLA).
+Magnetic declination from the World Magnetic Model WMM2025 by NOAA NCEI and the British Geological Survey, https://www.ncei.noaa.gov/products/world-magnetic-model (coefficients wmm.json and test values distributed by NCEI as U.S. Government material, not subject to copyright).

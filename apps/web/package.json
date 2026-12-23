@@ -1,1 +1,5 @@
-{"name":"@starweave/web","private":true,"type":"module"}
+{
+  "name": "@starweave/web",
+  "private": true,
+  "type": "module"
+}

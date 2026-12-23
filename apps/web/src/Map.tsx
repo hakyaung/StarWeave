@@ -165,6 +165,7 @@ export async function startAR(
   onError: (msg: string) => void,
   signal: AbortSignal,
   low = false,
+  declination: () => number = () => 0,
 ) {
   const orientation = window.DeviceOrientationEvent as typeof DeviceOrientationEvent & {
     requestPermission?: (absolute?: boolean) => Promise<string>
@@ -209,6 +210,8 @@ export async function startAR(
       e.gamma,
       screen.orientation?.angle ?? Number(window.orientation || 0),
     )
+    // Absolute headings point to magnetic north. The sky is computed for true north.
+    if (absolute) next.az = wrap(next.az + declination())
     if (prev) {
       for (const k of ['az', 'alt', 'roll'] as const) next[k] = prev[k] + delta(next[k] - prev[k]) * 0.33
       next.az = wrap(next.az)

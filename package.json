@@ -16,7 +16,7 @@
     "test": "tsx --test tests/*.test.ts",
     "mobile": "npm run build && npm -w apps/mobile run sync && node scripts/verify-mobile.mjs",
     "api": "node --env-file-if-exists=.env services/api/server.mjs",
-    "check": "npm test && npm run build && node tests/browser.mjs"
+    "check": "npm test && npm run build && tsx tests/browser.mjs"
   },
   "dependencies": {
     "@capacitor/core": "^8.7.1",

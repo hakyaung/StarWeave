@@ -158,10 +158,12 @@ export function Detail({
       setAnswer(localGuide(t, f, question, level))
       return
     }
+    let reason = 'AI 연결을 사용할 수 없습니다.'
     setBusy(true)
     try {
       const r = await fetch((import.meta.env.VITE_API_URL || '') + '/api/guide', {
         method: 'POST',
+        credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           id: t.id,
@@ -171,13 +173,19 @@ export function Detail({
           question,
         }),
       })
-      if (!r.ok) throw Error()
-      setAnswer((await r.json()).answer)
+      const result = await r.json().catch(() => ({}))
+      if (r.ok && typeof result.answer === 'string') {
+        setAnswer(result.answer)
+        return
+      }
+      // Login, quota and configuration errors come back as readable messages.
+      if (typeof result.error === 'string') reason = result.error
     } catch {
-      setAnswer('AI 연결을 사용할 수 없습니다. 기기 해설 · ' + localGuide(t, f, question, level))
+      // The server could not be reached.
     } finally {
       setBusy(false)
     }
+    setAnswer(reason + ' 기기 해설 · ' + localGuide(t, f, question, level))
   }
   const groupStars = t.kind === '별자리' ? stars.filter((s) => s.group === t.id).slice(0, 8) : []
   return (
@@ -286,7 +294,7 @@ export function Detail({
       </select>
       <p className="muted">
         {online
-          ? '질문과 천체 정보가 설정한 AI 서버로 전송됩니다. 위치와 사진은 보내지 않습니다.'
+          ? '로그인한 계정에서 사용할 수 있습니다. 질문과 천체 정보가 설정한 AI 서버로 전송되며 위치와 사진은 보내지 않습니다.'
           : '기기에 있는 자료에서 거리, 방향, 온도와 특징을 찾아 설명합니다.'}
       </p>
       <textarea

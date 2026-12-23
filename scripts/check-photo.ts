@@ -16,7 +16,7 @@ const {
   .toBuffer({ resolveWithObject: true })
 const points = extract(new Uint8ClampedArray(data), width, height)
 console.log(width, height, points.length, points.slice(0, 4))
-const solution = solve(points, width, height, Number(process.argv[3] || 0))
+const solution = solve(points, width, height, stars, Number(process.argv[3] || 0))
 console.log(
   solution?.ra,
   solution?.dec,

@@ -4,7 +4,7 @@ import { stars } from '../packages/astronomy'
 import { camera, delta } from '../packages/astronomy/geometry'
 import { solve, extract } from '../packages/plate-solving/solve'
 test('unidentified images do not receive names', () => {
-  assert.equal(solve([], 1200, 900), null)
+  assert.equal(solve([], 1200, 900, stars), null)
   assert.deepEqual(extract(new Uint8ClampedArray(640 * 480 * 4), 640, 480), [])
 })
 test('solve a rotated synthetic star field without location', () => {
@@ -26,7 +26,7 @@ test('solve a rotated synthetic star field without location', () => {
       }
   }
   const p = extract(pixels, w, h)
-  const s = solve(p, w, h, 60)
+  const s = solve(p, w, h, stars, 60)
   assert.ok(s)
   console.log(s.hits.length, s.rms, s.ra, s.dec)
   assert.ok(Math.abs(delta(s.ra - 84)) < 0.3 && Math.abs(s.dec) < 0.3)
