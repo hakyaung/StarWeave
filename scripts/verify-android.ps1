@@ -34,12 +34,21 @@ foreach ($apk in $debug, $release) {
         "^\s*uses-feature-not-required: name='android\.hardware\.location'") {
         if (!($info -match $line)) { throw "Unexpected manifest in $apk for $line" }
     }
-    if ($apk -eq $release -and ($info -match '^application-debuggable')) { throw 'Debuggable release APK' }
+    if ($apk -eq $release) {
+        if ($info -match '^application-debuggable') { throw 'Debuggable release APK' }
+        # Only debug builds may reach the API on the PC that runs the emulator.
+        $manifest = & (Join-Path $tools 'aapt.exe') dump xmltree $apk AndroidManifest.xml
+        if ($LASTEXITCODE) { throw "Unreadable manifest: $apk" }
+        if ($manifest -match 'networkSecurityConfig|usesCleartextTraffic') { throw 'Release APK allows plain HTTP' }
+    }
 }
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $web = Join-Path $root 'apps\web\dist'
 $files = Get-ChildItem -LiteralPath $web -Recurse -File
 if (!$files -or !($files.Name -contains 'index.html')) { throw 'Build the web app first' }
+if (Select-String -Path (Join-Path $web 'assets\*.js') -SimpleMatch '//10.0.2.2' -Quiet) {
+    throw 'These files use the emulator address. Run npm run mobile and build again for a release.'
+}
 foreach ($archive in $debug, $release, $bundle) {
     $prefix = if ($archive -eq $bundle) { 'base/assets/public/' } else { 'assets/public/' }
     $zip = [IO.Compression.ZipFile]::OpenRead($archive)

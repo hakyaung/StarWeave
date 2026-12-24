@@ -1,18 +1,5 @@
 import { useState, useEffect } from 'react'
-const base = import.meta.env.VITE_API_URL || ''
-async function call(action: string, data: unknown = {}) {
-  const res = await fetch(base + '/api/' + action, {
-    method: 'POST',
-    credentials: 'include',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(data),
-  })
-  if (!res.headers.get('Content-Type')?.includes('application/json'))
-    throw Error('계정 서버에 연결할 수 없습니다.')
-  const result = await res.json()
-  if (!res.ok) throw Error(result.error)
-  return result
-}
+import { call, type ApiError } from './api'
 export default function Account({ clear }: { clear: () => void }) {
   const [user, setUser] = useState(''),
     [msg, setMsg] = useState(''),
@@ -28,7 +15,7 @@ export default function Account({ clear }: { clear: () => void }) {
         setMsg('계정을 삭제했습니다.')
       }
     } catch (e) {
-      setMsg(e instanceof Error ? e.message : '서버에 연결할 수 없습니다.')
+      setMsg((e as ApiError).message)
     } finally {
       setBusy(false)
     }

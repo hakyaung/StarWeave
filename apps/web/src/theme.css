@@ -536,6 +536,11 @@ article .round {
   width: 36px;
   height: 36px;
 }
+/* Scrolled to, it stays clear of the fixed title. */
+.reply {
+  white-space: pre-line;
+  scroll-margin: 80px 0 25px;
+}
 .item,
 .switch {
   display: flex;

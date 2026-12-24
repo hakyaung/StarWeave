@@ -6,7 +6,7 @@
     "apps/*"
   ],
   "engines": {
-    "node": ">=22.14"
+    "node": "24.x"
   },
   "scripts": {
     "dev": "node --env-file-if-exists=.env scripts/local.mjs --dev",
@@ -14,25 +14,30 @@
     "build": "tsc --noEmit && vite build apps/web && node scripts/offline.mjs",
     "preview": "vite preview apps/web",
     "test": "tsx --test tests/*.test.ts",
-    "mobile": "npm run build && npm -w apps/mobile run sync && node scripts/verify-mobile.mjs",
+    "mobile": "node --env-file-if-exists=.env scripts/mobile.mjs",
+    "mobile:emulator": "node --env-file-if-exists=.env scripts/mobile.mjs --emulator",
     "api": "node --env-file-if-exists=.env services/api/server.mjs",
-    "check": "npm test && npm run build && tsx tests/browser.mjs"
+    "check": "npm test && npm run build && tsx tests/browser.mjs && node tests/app.mjs"
   },
   "dependencies": {
     "@capacitor/core": "^8.7.1",
     "@capacitor/geolocation": "^8.2.6",
     "@capacitor/local-notifications": "^8.3.2",
     "@fontsource-variable/pretendard": "^5.2.2",
+    "@vercel/functions": "^4.0.8",
     "astronomy-engine": "^2.1.19",
     "exifr": "^7.1.3",
     "idb-keyval": "^6.3.0",
     "lucide-react": "^1.94.0",
+    "pg": "^8.23.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "satellite.js": "^6.0.2",
     "three": "^0.187.0"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.4",
+    "@electric-sql/pglite-socket": "^0.3.5",
     "@types/node": "^24.19.5",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",

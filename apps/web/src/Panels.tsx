@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react'
+import { useState, useMemo, useEffect, useRef } from 'react'
 import {
   Bookmark,
   BookmarkCheck,
@@ -33,6 +33,7 @@ import { Capacitor } from '@capacitor/core'
 import { stellar } from '../../../packages/astronomy/stellar'
 import { localGuide, temperature } from '../../../packages/astronomy/guide'
 import SkyPhotos from './SkyPhotos'
+import { call, type ApiError } from './api'
 import { closeApproaches, evolution } from '../../../packages/astronomy/observing'
 export const nameOf = (t: Target, en = false) => (en ? t.en || t.id : t.name)
 export function Icon({ t }: { t: Target }) {
@@ -82,6 +83,7 @@ export function Detail({
   add,
   saved,
   bookmark,
+  signIn,
 }: {
   t: Target
   f: Frame
@@ -90,13 +92,20 @@ export function Detail({
   add: (note: string) => void
   saved: boolean
   bookmark: () => void
+  signIn: () => void
 }) {
   const [online, setOnline] = useState(false)
   const [note, setNote] = useState(''),
     [question, ask] = useState(''),
     [answer, setAnswer] = useState(''),
     [level, setLevel] = useState('입문'),
+    [signedOut, setSignedOut] = useState(false),
     [busy, setBusy] = useState(false)
+  const reply = useRef<HTMLDivElement>(null)
+  // The answer comes below the button, which is often at the end of a phone screen.
+  useEffect(() => {
+    if (answer && !busy) reply.current?.scrollIntoView({ block: 'nearest' })
+  }, [answer, busy])
   const { az, alt } = f.position(t)
   const data = physical[t.id],
     earth = t.id === 'Earth'
@@ -154,38 +163,29 @@ export function Detail({
     ['주요 성분', data?.[5]],
   ].filter((x) => x[1] || x[1] === 0)
   async function guide() {
+    const local = localGuide(t, f, question, level)
     if (!online) {
-      setAnswer(localGuide(t, f, question, level))
+      setAnswer(local)
       return
     }
-    let reason = 'AI 연결을 사용할 수 없습니다.'
     setBusy(true)
+    setSignedOut(false)
     try {
-      const r = await fetch((import.meta.env.VITE_API_URL || '') + '/api/guide', {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          id: t.id,
-          name: t.name,
-          facts: items.filter(([k]) => !['고도', '방위각', '다음 출몰'].includes(String(k))),
-          level,
-          question,
-        }),
+      const { answer } = await call('guide', {
+        id: t.id,
+        name: t.name,
+        facts: items.filter(([k]) => !['고도', '방위각', '다음 출몰'].includes(String(k))),
+        level,
+        question,
       })
-      const result = await r.json().catch(() => ({}))
-      if (r.ok && typeof result.answer === 'string') {
-        setAnswer(result.answer)
-        return
-      }
-      // Login, quota and configuration errors come back as readable messages.
-      if (typeof result.error === 'string') reason = result.error
-    } catch {
-      // The server could not be reached.
+      setAnswer(answer)
+    } catch (e) {
+      const { message, status } = e as ApiError
+      setSignedOut(status === 401)
+      setAnswer(message + '\n\n기기 해설 · ' + local)
     } finally {
       setBusy(false)
     }
-    setAnswer(reason + ' 기기 해설 · ' + localGuide(t, f, question, level))
   }
   const groupStars = t.kind === '별자리' ? stars.filter((s) => s.group === t.id).slice(0, 8) : []
   return (
@@ -306,7 +306,14 @@ export function Detail({
       <button className="btn full" disabled={!question.trim() || busy} onClick={guide}>
         {busy ? '확인 중…' : online ? '질문 보내기' : '기기에서 확인'}
       </button>
-      <p>{answer}</p>
+      <div className="reply" ref={reply}>
+        <p>{answer}</p>
+        {online && signedOut && (
+          <button className="primary full" onClick={signIn}>
+            로그인하기
+          </button>
+        )}
+      </div>
     </>
   )
 }

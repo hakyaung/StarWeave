@@ -7,6 +7,7 @@ import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInfo;
 import android.content.res.XmlResourceParser;
 import android.net.Uri;
+import android.webkit.WebSettings;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.Robolectric;
@@ -40,6 +41,14 @@ public class LaunchTest {
             assertEquals("localhost", url.getHost());
             assertNotNull(bridge.getWebView());
             assertEquals(bridge.getAppUrl(), Shadows.shadowOf(bridge.getWebView()).getLastLoadedUrl());
+            // Only debug builds may use the API on the PC that runs the emulator.
+            boolean debug = (app.getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
+            assertEquals(
+                debug ? WebSettings.MIXED_CONTENT_ALWAYS_ALLOW : WebSettings.MIXED_CONTENT_NEVER_ALLOW,
+                bridge.getWebView().getSettings().getMixedContentMode()
+            );
+            int network = app.getResources().getIdentifier("network_security_config", "xml", app.getPackageName());
+            assertEquals(debug, network != 0);
             assertNotNull(bridge.getPlugin("Geolocation"));
             assertNotNull(bridge.getPlugin("LocalNotifications"));
         }

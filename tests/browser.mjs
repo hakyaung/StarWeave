@@ -1,8 +1,7 @@
-import { chromium } from 'playwright-core'
 import { preview } from 'vite'
 import { existsSync, mkdirSync } from 'node:fs'
 import assert from 'node:assert/strict'
-import { spawn } from 'node:child_process'
+import { exactFiles, launch, startApi } from './support.mjs'
 import { seoul } from '../packages/astronomy/index.ts'
 import { wrap } from '../packages/astronomy/geometry.ts'
 import { declination } from '../packages/astronomy/magnetic.ts'
@@ -19,26 +18,13 @@ const tle = [
     '  .00016717  00000-0  10270-3 0  9994',
   '2 25544  51.6400 208.9163 0006703 130.5360 325.0288 15.49815361    05',
 ].join('\n')
-const api = spawn(process.execPath, ['services/api/server.mjs'], {
-  env: { ...process.env, DB_FILE: ':memory:', PORT: '4491', ALLOWED_ORIGINS: 'http://127.0.0.1:4192' },
-  windowsHide: true,
-})
+const api = await startApi('http://127.0.0.1:4192')
 const server = await preview({
   root: 'apps/web',
-  preview: { host: '127.0.0.1', port: 4192, strictPort: true, proxy: { '/api': 'http://127.0.0.1:4491' } },
+  preview: { host: '127.0.0.1', port: 4192, strictPort: true, proxy: { '/api': api.address } },
 })
-const browser = await chromium.launch({
-  executablePath:
-    process.env.CHROME_PATH ||
-    [
-      'C:/Program Files/Google/Chrome/Application/chrome.exe',
-      '/usr/bin/chromium',
-      '/usr/bin/google-chrome',
-      '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-    ].find((f) => existsSync(f)),
-  headless: true,
-  args: ['--enable-unsafe-swiftshader'],
-})
+const files = exactFiles('apps/web/dist')
+const browser = await launch()
 try {
   const failures = []
   for (const [name, width, height] of [
@@ -61,6 +47,11 @@ try {
           : fetchNetwork(input, init)
     }, tle)
     page.setDefaultTimeout(15000)
+    page.on('request', (request) => {
+      const { origin, pathname } = new URL(request.url())
+      if (origin !== 'http://127.0.0.1:4192' || pathname.startsWith('/api/')) return
+      if (!files.has(pathname.slice(1) || 'index.html')) failures.push('Missing ' + pathname)
+    })
     page.on('pageerror', (err) => {
       failures.push(err.message)
       console.error('pageerror', err)
@@ -190,6 +181,18 @@ try {
     await page.locator('input[name=password]').fill('local-demo-test-6246')
     await click('로그인')
     await page.getByText('로그아웃').waitFor()
+    await click('닫기')
+    await click('천체 검색')
+    await page.getByPlaceholder('천체, 별자리, 카탈로그 번호 검색').fill('목성')
+    await page.locator('.item').first().click()
+    await click('상세 정보')
+    await click('AI 가이드')
+    await page.getByPlaceholder('이 천체에 대해 질문하세요').fill('언제 잘 보여요?')
+    await click('질문 보내기')
+    await page.getByText('시험 답변 · 언제 잘 보여요?', { exact: true }).waitFor()
+    await click('닫기')
+    await page.locator('header .round').click()
+    await click('내 계정 및 기기 데이터')
     page.once('dialog', (d) => d.accept())
     await click('계정 및 기기 데이터 삭제')
     await page.getByText('계정을 삭제했습니다.').waitFor()
@@ -300,5 +303,5 @@ try {
   await browser.close()
   server.httpServer.closeAllConnections()
   server.httpServer.close()
-  api.kill()
+  api.stop()
 }

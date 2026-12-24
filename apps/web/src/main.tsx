@@ -950,6 +950,7 @@ function App() {
                   saved={marks.includes(selected.id)}
                   bookmark={() => bookmark(selected)}
                   add={(note) => save(selected, note)}
+                  signIn={() => open('account')}
                 />
               )}
             </aside>
