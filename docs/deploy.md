@@ -12,8 +12,8 @@
 
 ## 2. Vercel
 
-1. [Vercel](https://vercel.com/new)에서 이 GitHub 저장소를 가져옵니다. 빌드 설정은 `vercel.json`에 있으므로 바꾸지 않습니다.
-2. 환경 변수를 넣고 배포합니다.
+1. [Vercel](https://vercel.com/new)에서 이 GitHub 저장소를 가져옵니다. 빌드 설정은 `vercel.json`에 있으므로 바꾸지 않습니다. 이미 배포한 프로젝트가 있으면 새로 만들지 않습니다.
+2. 환경 변수를 넣고 배포합니다. 이미 배포한 프로젝트에서는 **Settings > Environment Variables**에 넣고 다시 배포해야 적용됩니다.
 
 | 이름         | 값                                               |
 | ------------ | ------------------------------------------------ |
@@ -38,7 +38,7 @@ AI 요청은 [Vercel AI Gateway](https://vercel.com/docs/ai-gateway)를 거칩�
 `.env.example`을 `.env`로 복사하고 배포한 주소를 넣은 뒤 앱을 다시 빌드합니다. Vercel 프로젝트의 운영 도메인을 사용하세요. 배포할 때마다 새로 생기는 주소는 Vercel 로그인이 필요해 앱에서 열리지 않습니다.
 
 ```powershell
-# .env의 예: VITE_API_URL=https://starweave.vercel.app
+# .env의 예: VITE_API_URL=https://starweave-lyart.vercel.app
 npm.cmd run mobile
 ```
 
