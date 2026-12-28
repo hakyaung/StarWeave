@@ -3,7 +3,7 @@ import { existsSync, mkdirSync } from 'node:fs'
 import assert from 'node:assert/strict'
 import { exactFiles, launch, startApi } from './support.mjs'
 import { seoul } from '../packages/astronomy/index.ts'
-import { wrap } from '../packages/astronomy/geometry.ts'
+import { delta, wrap } from '../packages/astronomy/geometry.ts'
 import { declination } from '../packages/astronomy/magnetic.ts'
 mkdirSync('artifacts', { recursive: true })
 // CelesTrak is replaced by a station element set dated today, so no request leaves this machine.
@@ -76,6 +76,30 @@ try {
     await page.goto('http://127.0.0.1:4192/', { waitUntil: 'networkidle' })
     await page.locator('canvas.sky').waitFor()
     await shot('sky')
+    // The map turns while it is dragged, and other controls continue from there.
+    const bearing = async () => parseFloat(await page.locator('.dial b').first().textContent())
+    const start = await bearing()
+    await page.mouse.move(250, 400)
+    await page.mouse.down()
+    await page.mouse.move(200, 400, { steps: 4 })
+    await page.waitForTimeout(650)
+    const dragged = await bearing()
+    assert.notEqual(dragged, start)
+    await page.keyboard.press('ArrowRight')
+    await page.waitForTimeout(650)
+    assert.ok(Math.abs(delta((await bearing()) - dragged) - 4) < 0.15)
+    await page.mouse.up()
+    // A phone can take the graphics card away from an app in the background and give it back later.
+    await page.evaluate(async () => {
+      const card = document.querySelector('.backdrop').getContext('webgl2').getExtension('WEBGL_lose_context')
+      card.loseContext()
+      await new Promise((resolve) => setTimeout(resolve, 300))
+      card.restoreContext()
+    })
+    await page.waitForFunction(
+      () => !document.querySelector('.backdrop').getContext('webgl2').isContextLost(),
+    )
+    await shot('restored')
     await click('서울특별시')
     await ctx.grantPermissions([])
     await click('현재 위치 사용')

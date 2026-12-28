@@ -30,6 +30,7 @@ body {
 }
 main,
 .sky,
+.backdrop,
 video,
 .shade,
 .explorer {
@@ -58,6 +59,9 @@ main.night {
 }
 video {
   object-fit: cover;
+}
+.backdrop {
+  background: linear-gradient(#040819, #091331, #101d44);
 }
 .sky {
   touch-action: none;

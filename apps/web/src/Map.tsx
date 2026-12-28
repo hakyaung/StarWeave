@@ -1,62 +1,73 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useImperativeHandle, useRef, useState } from 'react'
 import { createSky, type Options } from '../../../packages/sky-renderer/sky'
 import { type View, clamp, delta, wrap, attitude } from '../../../packages/astronomy/geometry'
-import { type Frame, type Target } from '../../../packages/astronomy'
+import { initialView, type Frame, type Target } from '../../../packages/astronomy'
 
 export type Aim = Pick<View, 'az' | 'alt' | 'roll'>
 type Props = {
   frame: Frame
-  view: View
+  // The view of the camera, or undefined while the map is turned by hand.
+  view?: View
+  turn: React.Ref<React.Dispatch<React.SetStateAction<View>>>
   options: Options
   selected?: Target
   extra: Target[]
   ar: boolean
   low: boolean
   english: boolean
-  setView: (v: View) => void
   onSelect: (t?: Target) => void
   video: React.RefObject<HTMLVideoElement | null>
 }
 export function Sky(p: Props) {
   const ref = useRef<HTMLCanvasElement>(null)
+  const back = useRef<HTMLCanvasElement>(null)
   const engine = useRef<ReturnType<typeof createSky> | null>(null)
-  const last = useRef(p)
-  last.current = p
-  const drag = useRef({ x: 0, y: 0, span: 0, moved: false, pts: new Map<number, { x: number; y: number }>() })
+  // The view set by hand stays here, so a drag renders the map and the compass but not the whole app.
+  const [manual, setManual] = useState<View>(() => initialView(p.frame))
+  useImperativeHandle(p.turn, () => setManual, [])
+  const view = p.view ?? manual
+  const drag = useRef({
+    x: 0,
+    y: 0,
+    span: 0,
+    height: 1,
+    moved: false,
+    pts: new Map<number, { x: number; y: number }>(),
+  })
+  const last = useRef({ ...p, view })
+  last.current = { ...p, view }
+  function draw() {
+    const p = last.current
+    engine.current?.draw(p.frame, p.view, p.options, p.selected?.id || '', p.ar, p.low, p.extra, p.english)
+  }
   useEffect(() => {
     let pending = 0
-    const resize = () => {
+    const redraw = () => {
       cancelAnimationFrame(pending)
-      pending = requestAnimationFrame(() => {
-        const p = last.current
-        engine.current?.draw(
-          p.frame,
-          p.view,
-          p.options,
-          p.selected?.id || '',
-          p.ar,
-          p.low,
-          p.extra,
-          p.english,
-        )
-      })
+      pending = requestAnimationFrame(draw)
     }
-    engine.current = createSky(ref.current!, resize)
-    const ro = new ResizeObserver(resize)
+    const ro = new ResizeObserver(redraw)
     ro.observe(ref.current!)
-    document.fonts.ready.then(resize)
+    document.fonts.addEventListener('loadingdone', redraw)
+    // The first frame shows the interface. The sky takes longer to prepare, so it follows in the next one.
+    let first = requestAnimationFrame(() => {
+      first = requestAnimationFrame(() => {
+        engine.current = createSky(ref.current!, back.current!, redraw)
+        draw()
+      })
+    })
     return () => {
       ro.disconnect()
+      document.fonts.removeEventListener('loadingdone', redraw)
+      cancelAnimationFrame(first)
       cancelAnimationFrame(pending)
       engine.current = null
     }
   }, [])
-  useEffect(() => {
-    engine.current?.draw(p.frame, p.view, p.options, p.selected?.id || '', p.ar, p.low, p.extra, p.english)
-  }, [p.view, p.frame, p.options, p.selected?.id, p.ar, p.low, p.extra, p.english])
+  useEffect(draw, [view, p.frame, p.options, p.selected?.id, p.ar, p.low, p.extra, p.english])
   const d = drag.current
   function zoom(factor: number) {
-    if (!p.ar) p.setView({ ...p.view, fov: clamp(p.view.fov * factor, 12, 101) })
+    if (!p.ar) setManual((v) => ({ ...v, fov: clamp(v.fov * factor, 12, 101) }))
   }
   function span() {
     const [a, b] = [...d.pts.values()]
@@ -65,6 +76,7 @@ export function Sky(p: Props) {
   return (
     <>
       <video muted playsInline autoPlay ref={p.video} hidden={!p.ar} />
+      <canvas className="backdrop" ref={back} hidden={p.ar} />
       <canvas
         aria-label="밤하늘 지도"
         className="sky"
@@ -76,6 +88,7 @@ export function Sky(p: Props) {
           d.x = e.clientX
           d.y = e.clientY
           d.span = span()
+          d.height = e.currentTarget.clientHeight
           d.moved = d.pts.size > 1
         }}
         onPointerMove={(e) => {
@@ -88,14 +101,15 @@ export function Sky(p: Props) {
           d.pts.set(e.pointerId, { x, y })
           const s = span()
           if (s && d.span) zoom(d.span / s)
-          else if (d.pts.size === 1) {
-            const u = p.view.fov / e.currentTarget.clientHeight
-            p.setView({
-              ...p.view,
-              az: wrap(p.view.az - (dx * u) / Math.max(0.25, Math.cos((p.view.alt * Math.PI) / 180))),
-              alt: clamp(p.view.alt + dy * u, -89.99, 89.99),
+          else if (d.pts.size === 1)
+            setManual((v) => {
+              const u = v.fov / d.height
+              return {
+                ...v,
+                az: wrap(v.az - (dx * u) / Math.max(0.25, Math.cos((v.alt * Math.PI) / 180))),
+                alt: clamp(v.alt + dy * u, -89.99, 89.99),
+              }
             })
-          }
           d.span = s
           d.x = x
           d.y = y
@@ -113,38 +127,43 @@ export function Sky(p: Props) {
           }
         }}
       />
+      <CompassDial az={view.az} alt={view.alt} english={p.english} />
     </>
   )
 }
-export function CompassDial({ az, alt, english }: { az: number; alt: number; english: boolean }) {
+// Made once, because the dial turns with every move of the map.
+const marks = (
+  <>
+    {Array.from({ length: 48 }, (_, k) => (
+      <path
+        key={k}
+        transform={'rotate(' + k * 7.5 + ' 45 45)'}
+        d={k % 3 ? 'M45 6v2' : 'M45 6v5'}
+        stroke="#abc9ef99"
+      />
+    ))}
+    {['N', 'E', 'S', 'W'].map((t, i) => (
+      <text
+        key={t}
+        transform={'rotate(' + i * 90 + ' 45 45)'}
+        x="45"
+        y="22"
+        textAnchor="middle"
+        fill={i ? '#d4e1ff' : '#ff9491'}
+        fontSize="10"
+        fontWeight="700"
+      >
+        {t}
+      </text>
+    ))}
+  </>
+)
+function CompassDial({ az, alt, english }: { az: number; alt: number; english: boolean }) {
   return (
     <div className="dial">
       <svg viewBox="0 0 90 90" aria-label="나침반">
         <circle cx="45" cy="45" r="42" stroke="#bed5ff50" fill="#07102380" />
-        <g transform={'rotate(' + -az + ' 45 45)'}>
-          {Array.from({ length: 48 }, (_, k) => (
-            <path
-              key={k}
-              transform={'rotate(' + k * 7.5 + ' 45 45)'}
-              d={k % 3 ? 'M45 6v2' : 'M45 6v5'}
-              stroke="#abc9ef99"
-            />
-          ))}
-          {['N', 'E', 'S', 'W'].map((t, i) => (
-            <text
-              key={t}
-              transform={'rotate(' + i * 90 + ' 45 45)'}
-              x="45"
-              y="22"
-              textAnchor="middle"
-              fill={i ? '#d4e1ff' : '#ff9491'}
-              fontSize="10"
-              fontWeight="700"
-            >
-              {t}
-            </text>
-          ))}
-        </g>
+        <g transform={'rotate(' + -az + ' 45 45)'}>{marks}</g>
         <path d="M45 28l-8 27 8-5 8 5z" fill="#75ecff" />
         <path d="M45 28v22l8 5z" fill="#539dff" />
       </svg>

@@ -1,4 +1,13 @@
-import { useState, useEffect, useMemo, useRef, lazy, Suspense } from 'react'
+import {
+  useState,
+  useEffect,
+  useMemo,
+  useRef,
+  lazy,
+  Suspense,
+  type Dispatch,
+  type SetStateAction,
+} from 'react'
 import { createRoot } from 'react-dom/client'
 import { Capacitor } from '@capacitor/core'
 import {
@@ -50,7 +59,7 @@ import {
 import { declination } from '../../../packages/astronomy/magnetic'
 import { delta, wrap, clamp, verticalField, type View } from '../../../packages/astronomy/geometry'
 import { flags, type Options } from '../../../packages/sky-renderer/sky'
-import { Sky, CompassDial, startAR, type Aim } from './Map'
+import { Sky, startAR, type Aim } from './Map'
 import { Item, Detail, Icon, Tonight, Journal, nameOf, type Weather } from './Panels'
 import { records, writeRecords, useStored, type Entry } from './storage'
 const Explorer = lazy(() => import('./Explorer'))
@@ -153,7 +162,9 @@ function App() {
   const magnetic = useMemo(() => declination(site, new Date()), [site])
   const north = useRef(magnetic)
   north.current = magnetic
-  const [manual, setManual] = useState<View>(() => initialView(f))
+  // The map keeps the view that is set by hand. The app only changes it.
+  const turn = useRef<Dispatch<SetStateAction<View>>>(null)
+  const setManual: Dispatch<SetStateAction<View>> = (v) => turn.current?.(v)
   const view = useMemo(
     () =>
       ar && aim
@@ -163,8 +174,8 @@ function App() {
             alt: clamp(aim.alt + bias.alt, -90, 90),
             fov: verticalField(cameraFov, lens[0], lens[1], lens[2]),
           }
-        : manual,
-    [manual, ar, aim, bias, cameraFov, lens],
+        : undefined,
+    [ar, aim, bias, cameraFov, lens],
   )
   const extra = useMemo(
     () => [
@@ -338,7 +349,7 @@ function App() {
     const b = all.find((o) => o.id === t.id) ?? t
     setActive(b)
     const p = f.position(b)
-    if (!ar) setManual({ ...manual, ...p, roll: 0, fov: clamp(manual.fov, 33, 68) })
+    if (!ar) setManual((v) => ({ ...v, ...p, roll: 0, fov: clamp(v.fov, 33, 68) }))
     if (b.kind === '별자리') setOpts({ ...opts, lines: true, names: true })
     if (b.kind === '항성' && !opts.stars) setOpts({ ...opts, stars: true })
     if (b.kind === '유성우') setOpts({ ...opts, meteor: true })
@@ -478,7 +489,7 @@ function App() {
     [selected?.id, pos && pos.alt < 0, site, Math.floor(time / 60000)],
   )
   function zoom(k: number) {
-    setManual({ ...manual, fov: clamp(manual.fov * k, 12, 101) })
+    setManual((v) => ({ ...v, fov: clamp(v.fov * k, 12, 101) }))
   }
   const align = () => {
     if (aim && pos) {
@@ -498,7 +509,7 @@ function App() {
         low={low}
         extra={extra}
         english={english}
-        setView={setManual}
+        turn={turn}
         onSelect={setActive}
         video={video}
       />
@@ -593,7 +604,6 @@ function App() {
         </button>
       </div>
       {(!selected || ar) && <div className="reticle" />}
-      <CompassDial az={view.az} alt={view.alt} english={english} />
       <button className={'camera ' + (ar ? 'active' : '')} onClick={() => start()}>
         {ar ? <Globe2 /> : <Camera />}
         {busy ? '연결 중' : ar ? '가상 하늘' : 'AR 관측'}
@@ -625,7 +635,7 @@ function App() {
               지평선 아래 {rise ? ' · 다음 출몰 ' + monthDay(rise) + ' ' + clock(rise) : ''}
             </small>
           )}
-          {ar && (
+          {view && (
             <button className="guide" onClick={align}>
               <Navigation
                 style={{
@@ -852,7 +862,7 @@ function App() {
                   </button>
                   <h3>AR 카메라</h3>
                   <p>
-                    카메라 긴 변 화각 {cameraFov}° {ar && ' · 화면 세로 ' + degree(view.fov)}
+                    카메라 긴 변 화각 {cameraFov}° {view && ' · 화면 세로 ' + degree(view.fov)}
                   </p>
                   <input
                     type="range"
@@ -966,5 +976,6 @@ function App() {
   )
 }
 createRoot(document.getElementById('root')!).render(<App />)
+// The offline copy is over 200 files, so it waits until the first screen has what it needs.
 if (import.meta.env.PROD && !Capacitor.isNativePlatform() && 'serviceWorker' in navigator)
-  navigator.serviceWorker.register('/sw.js').catch(console.error)
+  window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(console.error))

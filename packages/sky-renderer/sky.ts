@@ -1,4 +1,5 @@
 import { artwork } from './art'
+import { createBackdrop } from './backdrop'
 import { A, regions, stars, deep, blackHole, direction, type Frame, type Target } from '../astronomy'
 import { camera, clamp, dot, rad, rotate, wrap, xyz, type Vec, type View } from '../astronomy/geometry'
 export const flags = {
@@ -40,12 +41,12 @@ function terrain() {
   for (let i = 0; i < 5; i++) {
     const path = new Float32Array(w)
     for (let n = 6; n < 4000; n *= 2) {
-      const peaks = Array.from({ length: n }, rnd)
+      const peaks = Array.from({ length: n }, rnd),
+        tall = 132 * Math.pow(6 / n, 0.82)
       for (let j = 0; j < w; j++) {
         const k = (j * n) / w,
           l = Math.floor(k)
-        path[j] +=
-          (peaks[l] * (1 - k + l) + peaks[(l + 1) % n] * (k - l) - 0.48) * 132 * Math.pow(6 / n, 0.82)
+        path[j] += (peaks[l] * (1 - k + l) + peaks[(l + 1) % n] * (k - l) - 0.48) * tall
       }
     }
     const base = 200 + i * 36
@@ -54,17 +55,17 @@ function terrain() {
     c.moveTo(0, h)
     for (let x = 0; x < w; x++) c.lineTo(x, base + path[x])
     c.lineTo(w, h)
-    c.fill()
+    // The trees belong to the shape of their ridge, because thousands of separate fills hold up the
+    // first picture.
     if (i >= 3)
       for (let x = 0; x < w; x += 1 + rnd() * 3) {
         const y = base + path[Math.floor(x)] + 2,
           size = (i === 4 ? 24 : 7) * (0.23 + rnd())
-        c.beginPath()
         c.moveTo(x, y - size)
         for (let k = 1; k <= 10; k++) c.lineTo(x + k * 0.02 * size * rnd(), y - size + k * 0.11 * size)
         for (let k = 10; k >= 1; k--) c.lineTo(x - k * 0.02 * size * rnd(), y - size + k * 0.11 * size)
-        c.fill()
       }
+    c.fill()
     if (i === 2)
       for (let j = 0; j < 60; j++) {
         const start = rnd() * w
@@ -77,20 +78,6 @@ function terrain() {
       }
   }
   return c.canvas
-}
-const skyNoise = (x: number, y: number) => {
-  const n = Math.sin(x * 113.3 + y * 27.1) * 41987.12
-  return n - Math.floor(n)
-}
-function noise(x: number, y: number) {
-  const i = Math.floor(x),
-    j = Math.floor(y),
-    a = x - i,
-    b = y - j
-  return (
-    (1 - b) * ((1 - a) * skyNoise(i, j) + a * skyNoise(i + 1, j)) +
-    b * ((1 - a) * skyNoise(i, j + 1) + a * skyNoise(i + 1, j + 1))
-  )
 }
 const colors = ['#96bcff', '#c3deff', '#e7efff', '#fff4dd', '#ffdaae', '#ffa673']
 export const tint = (bv = 0) =>
@@ -124,30 +111,15 @@ const planetColor: Record<string, string> = {
   Neptune: '#95caff',
   Uranus: '#88efff',
 }
-export function createSky(canvas: HTMLCanvasElement, onload: () => void) {
+export function createSky(canvas: HTMLCanvasElement, back: HTMLCanvasElement, onload: () => void) {
   const ctx = canvas.getContext('2d')!,
     mountains = terrain(),
-    map = new Image(),
-    moon = new Image()
-  let pixels: Uint8ClampedArray | undefined
-  map.onload = () => {
-    const c = paint(2048, 1024)
-    c.drawImage(map, 0, 0, 2048, 1024)
-    pixels = c.getImageData(0, 0, 2048, 1024).data
-    onload()
-  }
-  map.src = '/maps/sky.webp'
+    moon = new Image(),
+    backdrop = createBackdrop(back, onload),
+    figures = artwork(onload)
   moon.onload = onload
   moon.src = '/maps/Moon.webp'
-  const haze = paint(1, 1),
-    figures = artwork(onload)
   let pins: Pin[] = []
-  let cachedAt = '',
-    skyLayer = paint(1, 1)
-  // Fixed faint grain for the unresolvable stellar background, independent of identification.
-  let seed = 7
-  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647
-  const dust = Array.from({ length: 39000 }, () => xyz(random() * 360, Math.asin(random() * 2 - 1) / rad))
   function draw(
     f: Frame,
     v: View,
@@ -182,99 +154,18 @@ export function createSky(canvas: HTMLCanvasElement, onload: () => void) {
     const ground = o.horizon && !ar && v.alt >= 0
     const hy = h / 2 + Math.tan(v.alt * rad) * cam.f
     const size = clamp(h / 800, 0.65, 1.3)
-    const key = [
-      w,
-      h,
-      dpr,
-      low,
-      v.az,
-      v.alt,
-      v.fov,
-      o.galaxy,
-      o.stars,
-      o.horizon,
-      !!pixels,
-      Math.floor(+f.date / 15000),
-      f.site.lon,
-      f.site.lat,
-    ].join(',')
-    if (!ar && key === cachedAt) c.drawImage(skyLayer.canvas, 0, 0, w, h)
-    else if (!ar) {
-      const grad = c.createLinearGradient(0, 0, 0, h)
-      grad.addColorStop(0, '#040819')
-      grad.addColorStop(0.5, '#091331')
-      grad.addColorStop(1, '#101d44')
-      c.fillStyle = grad
-      c.fillRect(0, 0, w, h)
-      if (o.galaxy && pixels) {
-        const a = basis.map((b) => rotate(galRot, b))
-        const step = low ? 5 : 2
-        const nx = Math.ceil(w / step),
-          ny = Math.ceil(h / step)
-        if (haze.canvas.width !== nx || haze.canvas.height !== ny) {
-          haze.canvas.width = nx
-          haze.canvas.height = ny
-        }
-        const im = haze.createImageData(nx, ny),
-          buf = im.data
-        for (let j = 0, k = 0; j < ny; j++)
-          for (let i = 0; i < nx; i++, k += 4) {
-            const dx = (i * step - w * 0.5) / cam.f,
-              dy = (h * 0.5 - j * step) / cam.f
-            const x = a[0][0] + dx * a[1][0] + dy * a[2][0],
-              y = a[0][1] + dx * a[1][1] + dy * a[2][1],
-              z = a[0][2] + dx * a[1][2] + dy * a[2][2]
-            const u = 1024 - Math.atan2(y, x) * 325.95,
-              b = Math.atan2(z, Math.sqrt(x * x + y * y)) * 325.95
-            if (Math.abs(b) > 290) continue
-            const l = 4 * (Math.floor(512 + b) * 2048 + Math.floor(u))
-            const m =
-              noise(u * 0.052, b * 0.053) * 0.54 +
-              noise(u * 0.19, b * 0.19) * 0.29 +
-              noise(u * 0.6, b * 0.6) * 0.17
-            const band = Math.exp(-Math.abs(b) * 0.013)
-            const q = band * (0.25 + m * m) * 32 + Math.min(75, pixels[l + 2] * 1.7) * (0.55 + m)
-            buf[k] = q * (0.81 + 0.45 * m)
-            buf[k + 1] = q * 0.95
-            buf[k + 2] = q * 1.64
-            buf[k + 3] = 255
-          }
-        haze.putImageData(im, 0, 0)
-        c.globalCompositeOperation = 'lighter'
-        c.drawImage(haze.canvas, 0, 0, w, h)
-        c.globalCompositeOperation = 'source-over'
-      }
-      if (ground && hy < h * 1.75) {
-        const g = c.createLinearGradient(0, hy - h * 0.79, 0, hy + 24 * size)
-        for (const [p, col] of [
-          [0, '#193ab400'],
-          [0.44, '#244ce023'],
-          [0.73, '#4c71ec52'],
-          [0.9, '#938aff7a'],
-          [1, '#ffbcacba'],
-        ] as const)
-          g.addColorStop(p, col)
-        c.fillStyle = g
-        c.fillRect(0, 0, w, h)
-      }
-      if (o.stars) {
-        c.fillStyle = '#d9e7ff'
-        for (let j = 0; j < dust.length; j++) {
-          const p = screen(dust[j])
-          if (!p || !inside(p)) continue
-          c.globalAlpha = 0.11 + 0.43 * (((j * 7) % 101) / 100) ** 3
-          const r = 0.48 + (j % 8) * 0.13
-          c.fillRect(p[0], p[1], r, r)
-        }
-        c.globalAlpha = 1
-      }
-      if (skyLayer.canvas.width !== canvas.width || skyLayer.canvas.height !== canvas.height) {
-        skyLayer.canvas.width = canvas.width
-        skyLayer.canvas.height = canvas.height
-      }
-      skyLayer.drawImage(canvas, 0, 0)
-      cachedAt = key
-    }
+    if (!ar)
+      backdrop({
+        w,
+        h,
+        dpr,
+        focal: cam.f,
+        equatorial: basis,
+        galactic: basis.map((b) => rotate(galRot, b)),
+        glow: ground ? [hy - h * 0.79, hy + 24 * size] : undefined,
+        galaxy: o.galaxy,
+        stars: o.stars,
+      })
     function path(seq: Vec[], color: string, width = 1, local = false) {
       c.beginPath()
       let prev = false

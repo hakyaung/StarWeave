@@ -79,7 +79,7 @@ PC에서 실행한 API로 앱의 로그인과 AI 가이드를 시험할 수 있�
    ```
 
 3. Android Studio를 설치하고 `apps/mobile/android`를 엽니다. SDK 위치가 다르다는 창이 나오면 `Use Android Studio's SDK`를 고릅니다. 없는 SDK 구성 요소는 첫 빌드에서 내려받습니다.
-4. Device Manager에서 가상 기기를 만들고 그 기기에서 앱을 실행합니다.
+4. Device Manager에서 가상 기기를 만들고 그 기기에서 앱을 실행합니다. 가상 기기의 그래픽 설정은 기본값인 `Automatic`으로 둡니다. `Software`에서는 지도가 느립니다.
 
 에뮬레이터는 PC를 `http://10.0.2.2:4488`로 부릅니다. 디버그 빌드만 이 주소를 허용하며 실제 휴대폰에서는 연결되지 않습니다. 배포한 뒤에는 `npm.cmd run mobile`로 다시 빌드하세요.
 
