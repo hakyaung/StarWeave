@@ -127,7 +127,7 @@ export default function Photo({
           ctx.arc(x, y, 6, 0, 7)
           ctx.stroke()
           const height = Math.max(14, Math.round(w / 51))
-          ctx.font = 'bold ' + height + 'px "Pretendard Variable",sans-serif'
+          ctx.font = 'bold ' + height + 'px "StarWeave Sans","Pretendard Variable",sans-serif'
           const len = ctx.measureText(t.name).width
           for (const [left, base] of [
             [x + 11, y - 6],

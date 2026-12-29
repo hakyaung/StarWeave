@@ -22,6 +22,13 @@ export const launch = () =>
 export const exactFiles = (dir) =>
   new Set(readdirSync(dir, { recursive: true }).map((f) => f.replaceAll('\\', '/')))
 
+// Asks again until the answer is yes. The page may be on its way to another one meanwhile.
+export async function until(test) {
+  for (const start = Date.now(); !(await test().catch(() => false));)
+    if (Date.now() - start > 60000) throw Error('Waited too long: ' + test)
+    else await new Promise((resolve) => setTimeout(resolve, 200))
+}
+
 // The API with an empty database. Its AI server is a stand-in that repeats the question.
 export async function startApi(origins = '') {
   const ai = createServer(async (request, response) => {

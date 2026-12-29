@@ -36,7 +36,7 @@ public class AndroidPackageTest {
 
     @Test
     public void offlineExplorationIncludesMapsAndIllustrations() throws Exception {
-        for (String map : new String[]{"Earth", "Moon", "Mars", "Jupiter", "Saturn", "ring", "sky"}) {
+        for (String map : new String[]{"Earth", "Moon", "Mars", "Jupiter", "Saturn", "ring", "milkyway", "terrain"}) {
             assertTrue(map, Files.size(WEB.resolve("maps/" + map + ".webp")) > 0);
         }
         try (var files = Files.list(WEB.resolve("illustrations"))) {

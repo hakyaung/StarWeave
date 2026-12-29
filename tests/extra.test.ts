@@ -1,12 +1,23 @@
 import { localGuide, temperature } from '../packages/astronomy/guide'
 import { pictures } from '../packages/sky-renderer/art'
+import anchors from '../packages/sky-renderer/anchors.json'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { frame, seoul, stars, transit, regions, initialView } from '../packages/astronomy'
 import { cometList } from '../packages/astronomy/tracks'
 import { satellites } from '../packages/astronomy/satellites'
 import { closeApproaches } from '../packages/astronomy/observing'
-import { attitude, delta, wrap, xyz, rotate, verticalField } from '../packages/astronomy/geometry'
+import {
+  attitude,
+  delta,
+  dot,
+  unit,
+  wrap,
+  xyz,
+  rotate,
+  verticalField,
+  type Vec,
+} from '../packages/astronomy/geometry'
 test('all 89 regions have finite vertices', () => {
   for (const region of regions)
     for (const line of region.lines!)
@@ -49,10 +60,26 @@ test('no extrapolation beyond ephemerides', () => {
   const events = closeApproaches(scene)
   assert.ok(events.every((e) => +e.date > +d && +e.date < +d + 90 * 86400000))
 })
-test('85 projected illustration meshes include valid vertices and anchors', () => {
+test('85 illustrations cover their anchor stars', () => {
   assert.equal(pictures.length, 85)
-  for (const pic of pictures)
-    for (const point of pic.grid.flat()) assert.ok(Math.abs(Math.hypot(...point) - 1) < 1e-6)
+  const vec = new Map(stars.map((t) => [t.id, t.vec]))
+  let covered = 0
+  for (const { id, sheet, center, reach } of pictures) {
+    const { size, anchors: points } = anchors.find((t) => t.id === id)!
+    assert.ok(reach > 0 && reach < Math.PI / 2, id)
+    assert.ok(Math.abs(Math.hypot(...center) - 1) < 1e-6)
+    for (const { pos, hip } of points) {
+      const star = vec.get('HIP ' + hip)
+      if (!star) continue
+      const [corner, right, down] = sheet
+      const point = unit(
+        corner.map((n, i) => n + (right[i] * pos[0]) / size[0] + (down[i] * pos[1]) / size[1]) as Vec,
+      )
+      assert.ok(dot(point, star) > 1 - 1e-9, id + ' HIP ' + hip)
+      covered++
+    }
+  }
+  assert.equal(covered, 252)
 })
 test('offline guide distinguishes unavailable quantities', () => {
   const scene = frame(new Date('2026-12-19T12:00:00Z'), seoul)

@@ -138,7 +138,7 @@ export function initialView(f: Frame) {
   return { az: f.position(best).az, alt: 22, roll: 0, fov: 63 }
 }
 export const clock = (d?: Date) =>
-  d ? d.toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) : '—'
+  d ? [d.getHours(), d.getMinutes()].map((n) => String(n).padStart(2, '0')).join(':') : '—'
 export const monthDay = (d: Date) => d.getMonth() + 1 + '월 ' + d.getDate() + '일'
 export const direction = (az: number) =>
   ['북', '북동', '동', '남동', '남', '남서', '서', '북서'][Math.round(wrap(az) / 45) % 8]

@@ -1,6 +1,6 @@
 StarWeave
 
-Planetary maps and Milky Way — Solar System Scope, https://www.solarsystemscope.com/textures/ (resized, WebP conversion). CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
+Planetary maps and Milky Way — Solar System Scope, https://www.solarsystemscope.com/textures/ (resized, the Milky Way cropped and reduced to its blue light, WebP conversion). CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
 Weather (optional) — Open-Meteo, https://open-meteo.com/ CC BY 4.0.
 Star and Messier catalog extracts, constellation lines and names — Olaf Frohn, D3-Celestial https://github.com/ofrohn/d3-celestial
 Constellation illustrations by Johan Meuris (Jomejome), https://www.johanmeuris.eu/
@@ -17,6 +17,7 @@ Meteor radiant positions from IMO Meteor Shower Calendar 2026, https://www.imo.n
 Optional sky survey cutouts are provided by HiPS2FITS at CDS, Strasbourg Observatory, France, https://alasky.cds.unistra.fr/hips-image-services/hips2fits
 Surveys: DSS2 (STScI), 2MASS (University of Massachusetts and IPAC/Caltech, funded by NASA and NSF), AllWISE (NASA/JPL-Caltech and UCLA).
 Magnetic declination from the World Magnetic Model WMM2025 by NOAA NCEI and the British Geological Survey, https://www.ncei.noaa.gov/products/world-magnetic-model (coefficients wmm.json and test values distributed by NCEI as U.S. Government material, not subject to copyright).
+The texts of the app use a part of the font Pretendard by Kil Hyung-jin, with another name inside. SIL Open Font License 1.1, full text below. https://github.com/orioncactus/pretendard
 
 /**
     @preserve

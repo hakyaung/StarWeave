@@ -17,7 +17,7 @@
     "mobile": "node --env-file-if-exists=.env scripts/mobile.mjs",
     "mobile:emulator": "node --env-file-if-exists=.env scripts/mobile.mjs --emulator",
     "api": "node --env-file-if-exists=.env services/api/server.mjs",
-    "check": "npm test && npm run build && tsx tests/browser.mjs && node tests/app.mjs"
+    "check": "npm test && npm run build && tsx tests/browser.mjs && node tests/offline.mjs && node tests/app.mjs"
   },
   "dependencies": {
     "@capacitor/core": "^8.7.1",
@@ -46,8 +46,10 @@
     "plist": "^3.1.1",
     "prettier": "^3.10.3",
     "sharp": "^0.35.6",
+    "subset-font": "^2.10.0",
     "tsx": "^4.23.16",
     "typescript": "^5.9.3",
-    "vite": "^7.3.8"
+    "vite": "^7.3.8",
+    "wawoff2": "^2.0.1"
   }
 }

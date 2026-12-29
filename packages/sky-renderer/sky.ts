@@ -1,5 +1,5 @@
-import { artwork } from './art'
 import { createBackdrop } from './backdrop'
+import { colors, fades, look, picture } from './look'
 import { A, regions, stars, deep, blackHole, direction, type Frame, type Target } from '../astronomy'
 import { camera, clamp, dot, rad, rotate, wrap, xyz, type Vec, type View } from '../astronomy/geometry'
 export const flags = {
@@ -25,80 +25,28 @@ export const flags = {
 export type Options = typeof flags
 type Pin = { x: number; y: number; t: Target; r: number }
 const galRot = A.Rotation_EQJ_GAL().rot
+// The stars that can get a name on the map.
+const named = stars.filter((t) => t.en && t.mag! < 4.5)
 
-const paint = (w: number, h: number) => {
-  const c = document.createElement('canvas')
-  c.width = w
-  c.height = h
-  return c.getContext('2d')!
-}
-function terrain() {
-  const w = 5760,
-    h = 470,
-    c = paint(w, h)
-  let seed = 35482
-  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647
-  for (let i = 0; i < 5; i++) {
-    const path = new Float32Array(w)
-    for (let n = 6; n < 4000; n *= 2) {
-      const peaks = Array.from({ length: n }, rnd),
-        tall = 132 * Math.pow(6 / n, 0.82)
-      for (let j = 0; j < w; j++) {
-        const k = (j * n) / w,
-          l = Math.floor(k)
-        path[j] += (peaks[l] * (1 - k + l) + peaks[(l + 1) % n] * (k - l) - 0.48) * tall
-      }
-    }
-    const base = 200 + i * 36
-    c.fillStyle = ['#354777', '#253765', '#16274e', '#0b1836', '#050b1e'][i]
-    c.beginPath()
-    c.moveTo(0, h)
-    for (let x = 0; x < w; x++) c.lineTo(x, base + path[x])
-    c.lineTo(w, h)
-    // The trees belong to the shape of their ridge, because thousands of separate fills hold up the
-    // first picture.
-    if (i >= 3)
-      for (let x = 0; x < w; x += 1 + rnd() * 3) {
-        const y = base + path[Math.floor(x)] + 2,
-          size = (i === 4 ? 24 : 7) * (0.23 + rnd())
-        c.moveTo(x, y - size)
-        for (let k = 1; k <= 10; k++) c.lineTo(x + k * 0.02 * size * rnd(), y - size + k * 0.11 * size)
-        for (let k = 10; k >= 1; k--) c.lineTo(x - k * 0.02 * size * rnd(), y - size + k * 0.11 * size)
-      }
-    c.fill()
-    if (i === 2)
-      for (let j = 0; j < 60; j++) {
-        const start = rnd() * w
-        for (let k = 0; k < 35; k++) {
-          const x = Math.floor(start + 60 * rnd()),
-            y = base + path[x] + rnd() * 20
-          c.fillStyle = 'rgba(255,197,140,' + rnd() * 0.7 + ')'
-          c.fillRect(x, y, 1 + rnd(), 1)
-        }
-      }
-  }
-  return c.canvas
-}
-const colors = ['#96bcff', '#c3deff', '#e7efff', '#fff4dd', '#ffdaae', '#ffa673']
-export const tint = (bv = 0) =>
-  colors[bv < -0.12 ? 0 : bv < 0.1 ? 1 : bv < 0.42 ? 2 : bv < 0.82 ? 3 : bv < 1.3 ? 4 : 5]
+const family = '"StarWeave Sans","Pretendard Variable",sans-serif'
 const glow = new Map<string, HTMLCanvasElement>()
-function light(color: string) {
+function sprite(color: string) {
   if (!glow.has(color)) {
-    const c = paint(120, 120)
+    const canvas = document.createElement('canvas')
+    canvas.width = canvas.height = 120
+    const c = canvas.getContext('2d')!
     const grad = c.createRadialGradient(60, 60, 0, 60, 60, 60)
-    for (const [x, a] of [
-      [0, 'ff'],
-      [0.08, 'de'],
-      [0.16, '80'],
-      [0.32, '35'],
-      [0.56, '12'],
-      [1, '00'],
-    ] as const)
-      grad.addColorStop(x, color + a)
+    for (const [at, strength] of fades)
+      grad.addColorStop(
+        at,
+        color +
+          Math.round(strength * 255)
+            .toString(16)
+            .padStart(2, '0'),
+      )
     c.fillStyle = grad
     c.fillRect(0, 0, 120, 120)
-    glow.set(color, c.canvas)
+    glow.set(color, canvas)
   }
   return glow.get(color)!
 }
@@ -113,13 +61,22 @@ const planetColor: Record<string, string> = {
 }
 export function createSky(canvas: HTMLCanvasElement, back: HTMLCanvasElement, onload: () => void) {
   const ctx = canvas.getContext('2d')!,
-    mountains = terrain(),
     moon = new Image(),
-    backdrop = createBackdrop(back, onload),
-    figures = artwork(onload)
+    backdrop = createBackdrop(back, onload)
   moon.onload = onload
-  moon.src = '/maps/Moon.webp'
-  let pins: Pin[] = []
+  let mountains: ImageBitmap | undefined
+  picture('/maps/terrain.webp')
+    .then((image) => {
+      mountains = image
+      onload()
+    })
+    .catch(console.error)
+  // A name is drawn once with its shadow and copied from then on. Blurring every shadow again for each
+  // frame took longer than the rest of this canvas. All names start over when another font arrives.
+  const names = new Map<string, { len: number; image?: HTMLCanvasElement }>()
+  let waiting = true
+  let pins: Pin[] = [],
+    starPins = () => pins
   function draw(
     f: Frame,
     v: View,
@@ -154,18 +111,22 @@ export function createSky(canvas: HTMLCanvasElement, back: HTMLCanvasElement, on
     const ground = o.horizon && !ar && v.alt >= 0
     const hy = h / 2 + Math.tan(v.alt * rad) * cam.f
     const size = clamp(h / 800, 0.65, 1.3)
-    if (!ar)
-      backdrop({
-        w,
-        h,
-        dpr,
-        focal: cam.f,
-        equatorial: basis,
-        galactic: basis.map((b) => rotate(galRot, b)),
-        glow: ground ? [hy - h * 0.79, hy + 24 * size] : undefined,
-        galaxy: o.galaxy,
-        stars: o.stars,
-      })
+    const accelerated = backdrop({
+      w,
+      h,
+      dpr,
+      focal: cam.f,
+      equatorial: basis,
+      galactic: basis.map((b) => rotate(galRot, b)),
+      glow: ground ? [hy - h * 0.79, hy + 24 * size] : undefined,
+      camera: ar,
+      galaxy: o.galaxy,
+      art: o.art,
+      lines: o.lines,
+      stars: o.stars,
+      low,
+      selected,
+    })
     function path(seq: Vec[], color: string, width = 1, local = false) {
       c.beginPath()
       let prev = false
@@ -207,8 +168,8 @@ export function createSky(canvas: HTMLCanvasElement, back: HTMLCanvasElement, on
       }
       c.setLineDash([])
     }
-    if (o.art) figures(c, basis[0], screen, w, h, selected)
-    if (o.lines)
+    // Without the graphics card there are no pictures and no Milky Way, but still lines and stars.
+    if (o.lines && !accelerated)
       for (const t of regions)
         for (const seg of t.lines!)
           path(
@@ -222,51 +183,49 @@ export function createSky(canvas: HTMLCanvasElement, back: HTMLCanvasElement, on
       if (show || t.id === selected)
         labels.push({ x, y, t, pad, col, priority: t.id === selected ? -1 : priority })
     }
-    if (o.stars || selected.startsWith('HIP '))
+    const shown = (t: Target) => t.id === selected || (o.stars && (!low || t.mag! < 4.6))
+    if (!accelerated)
       for (let j = stars.length - 1; j >= 0; j--) {
-        const t = stars[j],
-          m = t.mag!
-        if (!o.stars && t.id !== selected) continue
-        if (m > (low ? 4.6 : 6) && selected !== t.id) continue
-        const p = screen(t.vec)
+        const p = shown(stars[j]) && screen(stars[j].vec)
         if (!p || !inside(p)) continue
         const [x, y] = p,
-          r = clamp((6.9 - m) * 0.54, 0.7, 4.3),
-          color = tint(t.bv)
-        if (m < 4.6) {
-          const z = r * (m < 1.6 ? 10 : 6)
-          c.drawImage(light(color), x - z, y - z, 2 * z, 2 * z)
-          if (m < 1.9) {
-            c.fillStyle = color + 'bb'
-            for (const [a, b] of [
-              [r * 3.4, 0.68],
-              [0.68, r * 4.2],
-            ]) {
-              c.beginPath()
-              c.moveTo(x - a, y)
-              c.lineTo(x, y - b)
-              c.lineTo(x + a, y)
-              c.lineTo(x, y + b)
-              c.fill()
-            }
+          { radius, halo, rays, white, light, shade } = look(stars[j]),
+          color = colors[shade]
+        if (halo) c.drawImage(sprite(color), x - halo, y - halo, 2 * halo, 2 * halo)
+        c.fillStyle = color + 'bb'
+        if (rays)
+          for (const [a, b] of [
+            [radius * 3.4, 0.68],
+            [0.68, radius * 4.2],
+          ]) {
+            c.beginPath()
+            c.moveTo(x - a, y)
+            c.lineTo(x, y - b)
+            c.lineTo(x + a, y)
+            c.lineTo(x, y + b)
+            c.fill()
           }
-        }
-        c.fillStyle = m < 3 ? '#fffeff' : color
-        c.globalAlpha = clamp(1.6 - m * 0.18, 0.36, 1)
+        c.fillStyle = white ? '#fffeff' : color
+        c.globalAlpha = light
         c.beginPath()
-        c.arc(x, y, r, 0, 7)
+        c.arc(x, y, radius, 0, 7)
         c.fill()
         c.globalAlpha = 1
-        pin(
-          t,
-          x,
-          y,
-          r + 4,
-          '#e3ecff',
-          2 + m / 3,
-          o.starNames && !!t.en && m < (v.fov < 34 ? 4.5 : w < 550 ? 2.9 : 2.1),
-        )
       }
+    const faintest = v.fov < 34 ? 4.5 : w < 550 ? 2.9 : 2.1
+    const chosen = selected.startsWith('HIP ') && stars.find((t) => t.id === selected)
+    for (const t of chosen && !named.includes(chosen) ? [...named, chosen] : named) {
+      if (t.id !== selected && !(o.starNames && t.mag! < faintest && shown(t))) continue
+      const p = screen(t.vec)
+      if (p && inside(p)) pin(t, p[0], p[1], look(t).radius + 4, '#e3ecff', 2 + t.mag! / 3)
+    }
+    // Thousands of stars can be touched. Their places are only needed when it happens.
+    starPins = () =>
+      stars.filter(shown).flatMap((t) => {
+        const p = screen(t.vec)
+        if (!p || !inside(p) || (ground && p[1] >= hy)) return []
+        return [{ x: p[0], y: p[1], t, r: look(t).radius + 11 }]
+      })
     for (const t of [...deep, blackHole, ...extra, ...f.bodies]) {
       const planet = !!t.km
       if (
@@ -286,11 +245,12 @@ export function createSky(canvas: HTMLCanvasElement, back: HTMLCanvasElement, on
       const r = t.id === 'Moon' || t.id === 'Sun' ? 16 : planet ? 5.6 : 5
       if (planet) {
         const d = r * 6
-        c.drawImage(light(col), x - d, y - d, d * 2, d * 2)
+        c.drawImage(sprite(col), x - d, y - d, d * 2, d * 2)
         c.fillStyle = col
         c.beginPath()
         c.arc(x, y, r, 0, 7)
         c.fill()
+        if (t.id === 'Moon' && !moon.src) moon.src = '/maps/Moon.webp'
         if (t.id === 'Moon' && moon.naturalWidth) {
           c.save()
           c.clip()
@@ -363,14 +323,25 @@ export function createSky(canvas: HTMLCanvasElement, back: HTMLCanvasElement, on
       [w - 70, h * 0.48 + 41, w],
     ]
     c.textBaseline = 'middle'
+    if (waiting || names.size > 400) names.clear()
     for (const { x, y, t, col, pad } of labels.sort((a, b) => a.priority - b.priority)) {
       const group = t.kind === '별자리',
         sel = t.id === selected
       const text = english ? t.en || t.id : t.name
       const fs = group ? (w > 650 ? 17 : 14) : w > 650 ? 14 : 12
-      c.font = (group ? '600 ' : '500 ') + fs + 'px "Pretendard Variable",sans-serif'
-      c.letterSpacing = group ? '1.6px' : '0px'
-      const len = c.measureText(text).width
+      const style = (c: CanvasRenderingContext2D) => {
+        c.font = (group ? '600 ' : '500 ') + fs + 'px ' + family
+        c.letterSpacing = group ? '1.6px' : '0px'
+        c.textBaseline = 'middle'
+      }
+      const color = sel ? '#7ff6ff' : col,
+        key = [text, group, fs, color, dpr].join()
+      let name = names.get(key)
+      if (!name) {
+        style(c)
+        names.set(key, (name = { len: c.measureText(text).width }))
+      }
+      const len = name.len
       const gap = sel ? 24 : pad
       const offsets = group
         ? [
@@ -403,36 +374,57 @@ export function createSky(canvas: HTMLCanvasElement, back: HTMLCanvasElement, on
           used.some(([l, m, r]) => a < r + 12 && a + len > l - 12 && Math.abs(m - b) < 24)
         )
           continue
-        c.shadowColor = '#050b1a'
-        c.shadowBlur = 6
-        c.lineWidth = 2.3
-        c.strokeStyle = '#0a153763'
-        c.strokeText(text, a, b)
-        c.fillStyle = sel ? '#7ff6ff' : col
-        c.fillText(text, a, b)
-        c.shadowBlur = 0
+        const edge = Math.ceil(10 * dpr)
+        if (!name.image) {
+          name.image = document.createElement('canvas')
+          name.image.width = Math.ceil(len * dpr) + edge * 2
+          name.image.height = Math.ceil(fs * dpr) + edge * 2
+          const c = name.image.getContext('2d')!
+          c.translate(edge, name.image.height / 2)
+          c.scale(dpr, dpr)
+          style(c)
+          c.shadowColor = '#050b1a'
+          c.shadowBlur = 6
+          c.lineWidth = 2.3
+          c.strokeStyle = '#0a153763'
+          c.strokeText(text, 0, 0)
+          c.fillStyle = color
+          c.fillText(text, 0, 0)
+        }
+        // On whole pixels the letters stay sharp.
+        c.drawImage(
+          name.image,
+          Math.round(a * dpr - edge) / dpr,
+          Math.round(b * dpr - name.image.height / 2) / dpr,
+          name.image.width / dpr,
+          name.image.height / dpr,
+        )
         pins.push({ t, x: a + len / 2, y: b, r: Math.max(13, len / 2) })
         used.push([a, b, a + len])
         break
       }
     }
     if (ground && hy < h + 200) {
-      const scale = size * 0.79
-      const width = mountains.width * scale
-      const off = w * 0.5 - (wrap(v.az) / 360) * width
-      const top = hy - 217 * scale
-      for (let i = Math.floor(-off / width); off + i * width < w; i++)
-        c.drawImage(
-          mountains,
-          Math.floor(off + i * width),
-          top,
-          Math.ceil(width) + 1,
-          mountains.height * scale,
-        )
+      let bottom = hy
+      if (mountains) {
+        const scale = size * 0.79
+        const width = mountains.width * scale
+        const off = w * 0.5 - (wrap(v.az) / 360) * width
+        const top = hy - 217 * scale
+        bottom = top + mountains.height * scale - 1
+        for (let i = Math.floor(-off / width); off + i * width < w; i++)
+          c.drawImage(
+            mountains,
+            Math.floor(off + i * width),
+            top,
+            Math.ceil(width) + 1,
+            mountains.height * scale,
+          )
+      }
       c.fillStyle = '#050b1e'
-      c.fillRect(0, top + mountains.height * scale - 1, w, h)
-      pins = pins.filter((p) => p.y < hy)
+      c.fillRect(0, bottom, w, h)
     }
+    if (ground) pins = pins.filter((p) => p.y < hy)
     if (o.horizon && (ar || v.alt < 0))
       path(
         Array.from({ length: 181 }, (_, i) => xyz(i * 2, 0)),
@@ -444,7 +436,7 @@ export function createSky(canvas: HTMLCanvasElement, back: HTMLCanvasElement, on
       for (let i = 0; i < 360; i += 45) {
         const p = cam.project(xyz(-i, 0))
         if (!p || !inside([...p], 14)) continue
-        c.font = 'bold 13px "Pretendard Variable"'
+        c.font = 'bold 13px ' + family
         c.fillStyle = '#d5e0ff'
         c.fillText(
           english ? ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][i / 45] : direction(i),
@@ -453,13 +445,14 @@ export function createSky(canvas: HTMLCanvasElement, back: HTMLCanvasElement, on
         )
       }
     c.letterSpacing = '0px'
+    waiting = document.fonts.status === 'loading'
   }
   return {
     draw,
     hit(x: number, y: number) {
       let score = Infinity,
         result: Target | undefined
-      for (const p of pins) {
+      for (const p of [...starPins(), ...pins]) {
         const d = Math.hypot(x - p.x, y - p.y)
         if (d <= Math.max(15, p.r) && d < score) {
           score = d

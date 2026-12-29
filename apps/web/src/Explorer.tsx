@@ -13,7 +13,7 @@ import {
 } from '../../../packages/astronomy'
 import { stellar } from '../../../packages/astronomy/stellar'
 import { nebulaVolume } from './Nebula'
-import { tint } from '../../../packages/sky-renderer/sky'
+import { tint } from '../../../packages/sky-renderer/look'
 import { X, Pause, Play, Maximize, Plus, Minus, Info, RotateCcw } from 'lucide-react'
 const modes = [
   '외형',
@@ -657,7 +657,9 @@ export default function Explorer({
           {(mode === 8 || mode === 3) && ' · 1×에서 초당 하루'}{' '}
           {mode === 3 && (
             <button className="text" onClick={() => setScale(!scale)}>
-              {scale ? '실제 축척 · 확대 필요' : '보기 편한 축척'} ⇄
+              <span>
+                {scale ? '실제 축척 · 확대 필요' : '보기 편한 축척'} <span className="sign">⇄</span>
+              </span>
             </button>
           )}
         </p>

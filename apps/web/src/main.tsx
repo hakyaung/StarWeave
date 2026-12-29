@@ -1,13 +1,4 @@
-import {
-  useState,
-  useEffect,
-  useMemo,
-  useRef,
-  lazy,
-  Suspense,
-  type Dispatch,
-  type SetStateAction,
-} from 'react'
+import { Component, useState, useEffect, useMemo, useRef, lazy, Suspense, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Capacitor } from '@capacitor/core'
 import {
@@ -57,9 +48,9 @@ import {
   type Site,
 } from '../../../packages/astronomy'
 import { declination } from '../../../packages/astronomy/magnetic'
-import { delta, wrap, clamp, verticalField, type View } from '../../../packages/astronomy/geometry'
+import { delta, wrap, clamp, verticalField } from '../../../packages/astronomy/geometry'
 import { flags, type Options } from '../../../packages/sky-renderer/sky'
-import { Sky, startAR, type Aim } from './Map'
+import { Sky, startAR, type Aim, type Hand } from './Map'
 import { Item, Detail, Icon, Tonight, Journal, nameOf, type Weather } from './Panels'
 import { records, writeRecords, useStored, type Entry } from './storage'
 const Explorer = lazy(() => import('./Explorer'))
@@ -120,6 +111,34 @@ function Switch({ label, on, toggle }: { label: string; on: boolean; toggle: () 
     </button>
   )
 }
+// The parts of the app load when they are opened. That fails without a connection, or when a page is
+// still open after a new version has replaced its files. The map stays as it is.
+class Guard extends Component<{ close: () => void; children: ReactNode }> {
+  state = { failed: false }
+  static getDerivedStateFromError = () => ({ failed: true })
+  render() {
+    const { close, children } = this.props
+    if (!this.state.failed) return children
+    return (
+      <div className="shade" onClick={close}>
+        <aside role="alertdialog" className="sheetIn" onClick={(e) => e.stopPropagation()}>
+          <div className="title">
+            <h2>화면을 열지 못했습니다</h2>
+          </div>
+          <p>인터넷 연결이 끊겼거나 새 버전이 나왔을 수 있습니다. 새로고침한 뒤 다시 열어 보세요.</p>
+          <div className="row">
+            <button className="btn grow" onClick={close}>
+              닫기
+            </button>
+            <button className="primary grow" onClick={() => location.reload()}>
+              새로고침
+            </button>
+          </div>
+        </aside>
+      </div>
+    )
+  }
+}
 const dateInput = (date: Date) =>
   new Date(+date - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16)
 const nav = [
@@ -163,8 +182,8 @@ function App() {
   const north = useRef(magnetic)
   north.current = magnetic
   // The map keeps the view that is set by hand. The app only changes it.
-  const turn = useRef<Dispatch<SetStateAction<View>>>(null)
-  const setManual: Dispatch<SetStateAction<View>> = (v) => turn.current?.(v)
+  const hand = useRef<Hand>(null)
+  const setManual: Hand['turn'] = (v) => hand.current?.turn(v)
   const view = useMemo(
     () =>
       ar && aim
@@ -429,19 +448,21 @@ function App() {
   }, [opts.sat])
   useEffect(() => {
     if (!rate) return
+    // In five seconds the sky moves less than a pixel. Only satellites are faster.
+    const step = rate !== 1 ? 120 : opts.sat ? 1000 : 5000
     let last = Date.now()
-    const timer = setInterval(
-      () => {
-        const now = Date.now()
-        setTime((old) =>
-          rate === 1 ? now : clamp(old + (now - last) * rate, Date.UTC(1800, 0, 1), Date.UTC(2200, 11, 31)),
-        )
-        last = now
-      },
-      rate === 1 ? 1000 : 120,
-    )
-    return () => clearInterval(timer)
-  }, [rate])
+    const tick = () => {
+      const now = Date.now()
+      if (rate !== 1)
+        setTime((old) => clamp(old + (now - last) * rate, Date.UTC(1800, 0, 1), Date.UTC(2200, 11, 31)))
+      // Calculating all positions again would hold up a drag.
+      else if (!hand.current?.dragging()) setTime(now)
+      last = now
+      timer = setTimeout(tick, step - (now % step))
+    }
+    let timer = setTimeout(tick, step - (last % step))
+    return () => clearTimeout(timer)
+  }, [rate, opts.sat])
   useEffect(() => {
     const keys = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -509,7 +530,7 @@ function App() {
         low={low}
         extra={extra}
         english={english}
-        turn={turn}
+        hand={hand}
         onSelect={setActive}
         video={video}
       />
@@ -686,287 +707,295 @@ function App() {
           </button>
         ))}
       </nav>
-      <Suspense fallback={<div className="toast">불러오는 중…</div>}>
-        {explore && (
-          <Explorer
-            t={explore}
-            f={f}
-            low={low}
-            choose={setExplore}
-            details={() => details(explore)}
-            onClose={() => {
-              setExplore(undefined)
-              if (active?.id === 'Earth') setActive(undefined)
-            }}
-          />
-        )}
-        {panel && (
-          <div className="shade" onClick={close}>
-            <aside
-              role="dialog"
-              aria-label={pages[panel]}
-              className="sheetIn"
-              key={panel}
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="title">
-                <h2>{pages[panel]}</h2>
-                <button className="round" title="닫기" onClick={close}>
-                  <X />
-                </button>
-              </div>
-              {panel === 'search' && (
-                <>
-                  <input
-                    aria-label="검색어"
-                    value={q}
-                    autoFocus
-                    onChange={(e) => setQ(e.target.value)}
-                    placeholder="천체, 별자리, 카탈로그 번호 검색"
-                  />
-                  <h3>{q ? '검색 결과' : '추천 천체'}</h3>
-                  {!search.length && <p>검색 결과가 없습니다. 다른 이름으로 검색해 보세요.</p>}
-                  {search.map((t) => (
-                    <Item key={t.id} t={t} f={f} en={english} choose={choose} />
-                  ))}
-                </>
-              )}
-              {panel === 'layers' && (
-                <>
-                  {(Object.keys(labels) as (keyof Options)[]).map((k) => (
-                    <Switch
-                      key={k}
-                      label={labels[k]}
-                      on={opts[k]}
-                      toggle={() => setOpts({ ...opts, [k]: !opts[k] })}
+      <Guard
+        key={explore ? '3d' : panel}
+        close={() => {
+          close()
+          setExplore(undefined)
+        }}
+      >
+        <Suspense fallback={<div className="toast">불러오는 중…</div>}>
+          {explore && (
+            <Explorer
+              t={explore}
+              f={f}
+              low={low}
+              choose={setExplore}
+              details={() => details(explore)}
+              onClose={() => {
+                setExplore(undefined)
+                if (active?.id === 'Earth') setActive(undefined)
+              }}
+            />
+          )}
+          {panel && (
+            <div className="shade" onClick={close}>
+              <aside
+                role="dialog"
+                aria-label={pages[panel]}
+                className="sheetIn"
+                key={panel}
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="title">
+                  <h2>{pages[panel]}</h2>
+                  <button className="round" title="닫기" onClick={close}>
+                    <X />
+                  </button>
+                </div>
+                {panel === 'search' && (
+                  <>
+                    <input
+                      aria-label="검색어"
+                      value={q}
+                      autoFocus
+                      onChange={(e) => setQ(e.target.value)}
+                      placeholder="천체, 별자리, 카탈로그 번호 검색"
                     />
-                  ))}
-                  <button className="btn full" onClick={() => setOpts(flags)}>
-                    기본값 복원
-                  </button>
-                </>
-              )}
-              {panel === 'location' && (
-                <>
-                  <button className="primary full" onClick={gps}>
-                    <LocateFixed /> 현재 위치 사용
-                  </button>
-                  <p>위치는 이 기기에서 계산에 사용합니다. 처음에는 서울을 기준으로 표시합니다.</p>
-                  <form
-                    onSubmit={(e) => {
-                      e.preventDefault()
-                      const data = new FormData(e.currentTarget)
-                      changeSite({
-                        name: '지정 위치',
-                        lat: Number(data.get('lat')),
-                        lon: Number(data.get('lon')),
-                        height: Number(data.get('height')),
-                      })
-                    }}
-                  >
-                    <div className="row">
-                      {(['lat', 'lon', 'height'] as const).map((k, i) => (
-                        <label key={k}>
-                          {['위도', '경도', '고도 (m)'][i]}
-                          <input
-                            name={k}
-                            type="number"
-                            step="any"
-                            min={[-90, -180, -500][i]}
-                            max={[90, 180, 9000][i]}
-                            defaultValue={site[k]}
-                            required
-                          />
-                        </label>
+                    <h3>{q ? '검색 결과' : '추천 천체'}</h3>
+                    {!search.length && <p>검색 결과가 없습니다. 다른 이름으로 검색해 보세요.</p>}
+                    {search.map((t) => (
+                      <Item key={t.id} t={t} f={f} en={english} choose={choose} />
+                    ))}
+                  </>
+                )}
+                {panel === 'layers' && (
+                  <>
+                    {(Object.keys(labels) as (keyof Options)[]).map((k) => (
+                      <Switch
+                        key={k}
+                        label={labels[k]}
+                        on={opts[k]}
+                        toggle={() => setOpts({ ...opts, [k]: !opts[k] })}
+                      />
+                    ))}
+                    <button className="btn full" onClick={() => setOpts(flags)}>
+                      기본값 복원
+                    </button>
+                  </>
+                )}
+                {panel === 'location' && (
+                  <>
+                    <button className="primary full" onClick={gps}>
+                      <LocateFixed /> 현재 위치 사용
+                    </button>
+                    <p>위치는 이 기기에서 계산에 사용합니다. 처음에는 서울을 기준으로 표시합니다.</p>
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault()
+                        const data = new FormData(e.currentTarget)
+                        changeSite({
+                          name: '지정 위치',
+                          lat: Number(data.get('lat')),
+                          lon: Number(data.get('lon')),
+                          height: Number(data.get('height')),
+                        })
+                      }}
+                    >
+                      <div className="row">
+                        {(['lat', 'lon', 'height'] as const).map((k, i) => (
+                          <label key={k}>
+                            {['위도', '경도', '고도 (m)'][i]}
+                            <input
+                              name={k}
+                              type="number"
+                              step="any"
+                              min={[-90, -180, -500][i]}
+                              max={[90, 180, 9000][i]}
+                              defaultValue={site[k]}
+                              required
+                            />
+                          </label>
+                        ))}
+                      </div>
+                      <button className="btn full">좌표 적용</button>
+                    </form>
+                    {cities.map((s) => (
+                      <button className="item" key={s.name} onClick={() => changeSite(s)}>
+                        <MapPin />
+                        {s.name}
+                      </button>
+                    ))}
+                  </>
+                )}
+                {panel === 'time' && (
+                  <>
+                    <p>기기 시간대 · {Intl.DateTimeFormat().resolvedOptions().timeZone}</p>
+                    <input
+                      aria-label="관측 시간"
+                      type="datetime-local"
+                      min="1800-01-01T00:00"
+                      max="2200-12-31T23:59"
+                      defaultValue={dateInput(f.date)}
+                      onChange={(e) => {
+                        const d = new Date(e.target.value)
+                        if (d.getFullYear() >= 1800 && d.getFullYear() <= 2200) {
+                          if (ar) stop()
+                          setRate(0)
+                          setTime(+d)
+                        }
+                      }}
+                    />
+                    <h2>
+                      {monthDay(f.date)} {clock(f.date)}
+                    </h2>
+                    <div className="tabs">
+                      {[-3600, -60, 0, 60, 3600].map((n) => (
+                        <button
+                          className={rate === n ? 'active' : ''}
+                          key={n}
+                          onClick={() => {
+                            if (ar) stop()
+                            setRate(n)
+                          }}
+                        >
+                          {n === 0 ? <Pause /> : n + '×'}
+                        </button>
                       ))}
                     </div>
-                    <button className="btn full">좌표 적용</button>
-                  </form>
-                  {cities.map((s) => (
-                    <button className="item" key={s.name} onClick={() => changeSite(s)}>
-                      <MapPin />
-                      {s.name}
+                    <button className="btn full" onClick={close}>
+                      지도에서 보기
                     </button>
-                  ))}
-                </>
-              )}
-              {panel === 'time' && (
-                <>
-                  <p>기기 시간대 · {Intl.DateTimeFormat().resolvedOptions().timeZone}</p>
-                  <input
-                    aria-label="관측 시간"
-                    type="datetime-local"
-                    min="1800-01-01T00:00"
-                    max="2200-12-31T23:59"
-                    defaultValue={dateInput(f.date)}
-                    onChange={(e) => {
-                      const d = new Date(e.target.value)
-                      if (d.getFullYear() >= 1800 && d.getFullYear() <= 2200) {
-                        if (ar) stop()
-                        setRate(0)
-                        setTime(+d)
+                    <button
+                      className="primary full"
+                      onClick={() => {
+                        setRate(1)
+                        setTime(Date.now())
+                        close()
+                      }}
+                    >
+                      실시간으로 돌아가기
+                    </button>
+                  </>
+                )}
+                {panel === 'settings' && (
+                  <>
+                    <Switch label="적색 야간 모드" on={night} toggle={() => setNight(!night)} />
+                    <Switch label="배터리 절약 · 30 FPS 제한" on={low} toggle={() => setLow(!low)} />
+                    <Switch
+                      label="영문 천체 이름 · English labels"
+                      on={english}
+                      toggle={() => setEnglish(!english)}
+                    />
+                    <button className="item" onClick={() => open('location')}>
+                      <MapPin />
+                      관측 위치
+                      <span className="grow" />
+                      {site.name}
+                      <ChevronRight />
+                    </button>
+                    <button className="item" onClick={() => open('account')}>
+                      내 계정 및 기기 데이터
+                      <ChevronRight />
+                    </button>
+                    <h3>AR 카메라</h3>
+                    <p>
+                      카메라 긴 변 화각 {cameraFov}° {view && ' · 화면 세로 ' + degree(view.fov)}
+                    </p>
+                    <input
+                      type="range"
+                      min="10"
+                      max="105"
+                      step=".25"
+                      value={cameraFov}
+                      onChange={(e) => setCameraFov(Number(e.target.value))}
+                    />
+                    <p>
+                      화면에 표시한 천체는 예측 위치입니다. 검색으로 기준별을 선택하고 실제 별을 화면 중앙에
+                      맞춘 뒤 정렬하세요.
+                    </p>
+                    <p>
+                      나침반 방위에는 이 관측지의 자기 편각 {magnetic < 0 ? '서편' : '동편'}{' '}
+                      {degree(Math.abs(magnetic))}(WMM2025)를 반영해 진북 기준으로 표시합니다.
+                    </p>
+                    {ar && selected && (
+                      <button className="primary full" onClick={align}>
+                        {selected.name}에 맞춰 정렬
+                      </button>
+                    )}
+                    <button
+                      className="btn full"
+                      onClick={() => {
+                        setBias({ az: 0, alt: 0 })
+                        setCameraFov(67)
+                        notify('보정값을 초기화했습니다.')
+                      }}
+                    >
+                      방향 및 화각 초기화
+                    </button>
+                    <h3>데이터 안내</h3>
+                    <p>
+                      별과 별자리는 J2000 카탈로그, 행성은 관측지 기준 계산값입니다. 지형과 배경의 미세한
+                      별빛은 연출입니다. AR에서 태양을 직접 보지 마세요.
+                    </p>
+                    <p>
+                      Solar System Scope · D3-Celestial · Stellarium / Johan Meuris · HYG 4.1 · NASA JPL ·
+                      NOAA WMM · Astronomy Engine · Open-Meteo
+                    </p>
+                    <a href="/credits.txt" target="_blank" rel="noreferrer">
+                      출처 및 라이선스 ↗
+                    </a>
+                  </>
+                )}
+                {panel === 'today' && (
+                  <Tonight
+                    f={f}
+                    choose={choose}
+                    weather={weather}
+                    loadWeather={loadWeather}
+                    time={travel}
+                    notify={notify}
+                  />
+                )}
+                {panel === 'account' && (
+                  <Account
+                    clear={async () => {
+                      if (await update([])) {
+                        setMarks([])
+                        setSite(seoul)
+                        setManual(initialView(frame(f.date, seoul)))
+                        setOpts(flags)
+                        setWeather(undefined)
+                        setActive(undefined)
+                        setCapture(undefined)
+                        notify('기기 관측 데이터를 삭제했습니다.')
                       }
                     }}
                   />
-                  <h2>
-                    {monthDay(f.date)} {clock(f.date)}
-                  </h2>
-                  <div className="tabs">
-                    {[-3600, -60, 0, 60, 3600].map((n) => (
-                      <button
-                        className={rate === n ? 'active' : ''}
-                        key={n}
-                        onClick={() => {
-                          if (ar) stop()
-                          setRate(n)
-                        }}
-                      >
-                        {n === 0 ? <Pause /> : n + '×'}
-                      </button>
-                    ))}
-                  </div>
-                  <button className="btn full" onClick={close}>
-                    지도에서 보기
-                  </button>
-                  <button
-                    className="primary full"
-                    onClick={() => {
-                      setRate(1)
-                      setTime(Date.now())
+                )}
+                {panel === 'photo' && (
+                  <Photo
+                    capture={capture}
+                    shot={capture ? shot.current : undefined}
+                    calibrate={(fov, offset) => {
+                      setCameraFov(fov)
                       close()
+                      start(offset)
                     }}
-                  >
-                    실시간으로 돌아가기
-                  </button>
-                </>
-              )}
-              {panel === 'settings' && (
-                <>
-                  <Switch label="적색 야간 모드" on={night} toggle={() => setNight(!night)} />
-                  <Switch label="배터리 절약 · 30 FPS 제한" on={low} toggle={() => setLow(!low)} />
-                  <Switch
-                    label="영문 천체 이름 · English labels"
-                    on={english}
-                    toggle={() => setEnglish(!english)}
+                    choose={choose}
+                    save={(t, photo) => save(t, '사진 분석 결과', photo)}
                   />
-                  <button className="item" onClick={() => open('location')}>
-                    <MapPin />
-                    관측 위치
-                    <span className="grow" />
-                    {site.name}
-                    <ChevronRight />
-                  </button>
-                  <button className="item" onClick={() => open('account')}>
-                    내 계정 및 기기 데이터
-                    <ChevronRight />
-                  </button>
-                  <h3>AR 카메라</h3>
-                  <p>
-                    카메라 긴 변 화각 {cameraFov}° {view && ' · 화면 세로 ' + degree(view.fov)}
-                  </p>
-                  <input
-                    type="range"
-                    min="10"
-                    max="105"
-                    step=".25"
-                    value={cameraFov}
-                    onChange={(e) => setCameraFov(Number(e.target.value))}
+                )}
+                {panel === 'book' && (
+                  <Journal all={all} marks={marks} entries={entries} f={f} choose={choose} update={update} />
+                )}
+                {panel === 'detail' && selected && (
+                  <Detail
+                    t={selected}
+                    f={f}
+                    explore={() => show3d(selected)}
+                    choose={choose}
+                    saved={marks.includes(selected.id)}
+                    bookmark={() => bookmark(selected)}
+                    add={(note) => save(selected, note)}
+                    signIn={() => open('account')}
                   />
-                  <p>
-                    화면에 표시한 천체는 예측 위치입니다. 검색으로 기준별을 선택하고 실제 별을 화면 중앙에
-                    맞춘 뒤 정렬하세요.
-                  </p>
-                  <p>
-                    나침반 방위에는 이 관측지의 자기 편각 {magnetic < 0 ? '서편' : '동편'}{' '}
-                    {degree(Math.abs(magnetic))}(WMM2025)를 반영해 진북 기준으로 표시합니다.
-                  </p>
-                  {ar && selected && (
-                    <button className="primary full" onClick={align}>
-                      {selected.name}에 맞춰 정렬
-                    </button>
-                  )}
-                  <button
-                    className="btn full"
-                    onClick={() => {
-                      setBias({ az: 0, alt: 0 })
-                      setCameraFov(67)
-                      notify('보정값을 초기화했습니다.')
-                    }}
-                  >
-                    방향 및 화각 초기화
-                  </button>
-                  <h3>데이터 안내</h3>
-                  <p>
-                    별과 별자리는 J2000 카탈로그, 행성은 관측지 기준 계산값입니다. 지형과 배경의 미세한 별빛은
-                    연출입니다. AR에서 태양을 직접 보지 마세요.
-                  </p>
-                  <p>
-                    Solar System Scope · D3-Celestial · Stellarium / Johan Meuris · HYG 4.1 · NASA JPL · NOAA
-                    WMM · Astronomy Engine · Open-Meteo
-                  </p>
-                  <a href="/credits.txt" target="_blank" rel="noreferrer">
-                    출처 및 라이선스 ↗
-                  </a>
-                </>
-              )}
-              {panel === 'today' && (
-                <Tonight
-                  f={f}
-                  choose={choose}
-                  weather={weather}
-                  loadWeather={loadWeather}
-                  time={travel}
-                  notify={notify}
-                />
-              )}
-              {panel === 'account' && (
-                <Account
-                  clear={async () => {
-                    if (await update([])) {
-                      setMarks([])
-                      setSite(seoul)
-                      setManual(initialView(frame(f.date, seoul)))
-                      setOpts(flags)
-                      setWeather(undefined)
-                      setActive(undefined)
-                      setCapture(undefined)
-                      notify('기기 관측 데이터를 삭제했습니다.')
-                    }
-                  }}
-                />
-              )}
-              {panel === 'photo' && (
-                <Photo
-                  capture={capture}
-                  shot={capture ? shot.current : undefined}
-                  calibrate={(fov, offset) => {
-                    setCameraFov(fov)
-                    close()
-                    start(offset)
-                  }}
-                  choose={choose}
-                  save={(t, photo) => save(t, '사진 분석 결과', photo)}
-                />
-              )}
-              {panel === 'book' && (
-                <Journal all={all} marks={marks} entries={entries} f={f} choose={choose} update={update} />
-              )}
-              {panel === 'detail' && selected && (
-                <Detail
-                  t={selected}
-                  f={f}
-                  explore={() => show3d(selected)}
-                  choose={choose}
-                  saved={marks.includes(selected.id)}
-                  bookmark={() => bookmark(selected)}
-                  add={(note) => save(selected, note)}
-                  signIn={() => open('account')}
-                />
-              )}
-            </aside>
-          </div>
-        )}
-      </Suspense>
+                )}
+              </aside>
+            </div>
+          )}
+        </Suspense>
+      </Guard>
       {note && (
         <div className="toast" role="status">
           {note}
@@ -976,6 +1005,17 @@ function App() {
   )
 }
 createRoot(document.getElementById('root')!).render(<App />)
-// The offline copy is over 200 files, so it waits until the first screen has what it needs.
+// The offline copy is over a hundred files. It waits until the visitor had some time with the map.
 if (import.meta.env.PROD && !Capacitor.isNativePlatform() && 'serviceWorker' in navigator)
-  window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(console.error))
+  window.addEventListener('load', () =>
+    setTimeout(async () => {
+      try {
+        const registration = await navigator.serviceWorker.register('/sw.js')
+        await registration.update()
+        const { installing, waiting, active } = registration
+        ;(installing ?? waiting ?? active)?.postMessage('save')
+      } catch (error) {
+        console.warn(error)
+      }
+    }, 6000),
+  )

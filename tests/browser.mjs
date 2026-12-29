@@ -1,7 +1,8 @@
 import { preview } from 'vite'
 import { existsSync, mkdirSync } from 'node:fs'
 import assert from 'node:assert/strict'
-import { exactFiles, launch, startApi } from './support.mjs'
+import sharp from 'sharp'
+import { exactFiles, launch, startApi, until } from './support.mjs'
 import { seoul } from '../packages/astronomy/index.ts'
 import { delta, wrap } from '../packages/astronomy/geometry.ts'
 import { declination } from '../packages/astronomy/magnetic.ts'
@@ -50,6 +51,9 @@ try {
     page.on('request', (request) => {
       const { origin, pathname } = new URL(request.url())
       if (origin !== 'http://127.0.0.1:4192' || pathname.startsWith('/api/')) return
+      // Only what visitors and the AI guide write may need a piece of the whole font.
+      if (pathname.includes('pretendard-'))
+        failures.push('A text is not in font.woff2. Run scripts/font.mjs again. ' + pathname)
       if (!files.has(pathname.slice(1) || 'index.html')) failures.push('Missing ' + pathname)
     })
     page.on('pageerror', (err) => {
@@ -64,7 +68,7 @@ try {
     })
     const shot = async (label) => {
       await page.waitForTimeout(650)
-      await page.screenshot({ path: 'artifacts/' + name + '-' + label + '.png' })
+      return page.screenshot({ path: 'artifacts/' + name + '-' + label + '.png' })
     }
     const click = async (label) => page.getByRole('button', { name: label, exact: true }).first().click()
     const find = async (query, name) => {
@@ -193,7 +197,17 @@ try {
     await find('국제우주정거장', '국제우주정거장')
     await click('하늘 관측')
     await page.locator('.controls button').last().click()
-    await shot('art')
+    // The pictures lie on the sky as light. They must not darken anything.
+    const drawn = await shot('art')
+    await page.locator('.tools button').first().click()
+    await page.getByRole('switch', { name: '별자리 일러스트' }).click()
+    await click('닫기')
+    const [lit, plain] = await Promise.all(
+      [drawn, await shot('plain')].map((image) => sharp(image).greyscale().raw().toBuffer()),
+    )
+    const share = (test) => lit.filter((light, i) => test(light - plain[i])).length / lit.length
+    assert.ok(share((d) => d > 8) > 0.05, 'The pictures of the constellations are missing')
+    assert.ok(share((d) => d < -8) < 0.01, 'The pictures of the constellations darken the sky')
     await page.locator('header .round').click()
     await click('내 계정 및 기기 데이터')
     await page.locator('input[name=user]').fill('demo_' + name)
@@ -291,7 +305,10 @@ try {
     await page.getByText(/별 후보 0개/).waitFor()
     assert.ok(await page.evaluate(() => window.testCamera.getVideoTracks()[0].readyState === 'ended'))
     await click('닫기')
-    await page.evaluate(() => navigator.serviceWorker.ready.then(() => true))
+    // The page itself is the last file of the offline copy.
+    await until(() =>
+      page.evaluate(() => caches.match('/index.html', { ignoreSearch: true }).then((found) => !!found)),
+    )
     await ctx.setOffline(true)
     await page.reload({ waitUntil: 'domcontentloaded' })
     await page.locator('canvas.sky').waitFor()

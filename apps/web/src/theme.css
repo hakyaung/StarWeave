@@ -1,12 +1,20 @@
+/* Every character of the app itself. scripts/font.mjs makes it from Pretendard. */
+@font-face {
+  font-family: 'StarWeave Sans';
+  font-weight: 400 700;
+  font-display: swap;
+  src: url(./font.woff2) format('woff2');
+}
 :root {
   color-scheme: dark;
   --cyan: #89e4ff;
-  --glass: rgba(10, 20, 43, 0.77);
+  /* Blurring the sky behind every control took half of the graphics card's time while the map moves. */
+  --glass: rgba(10, 20, 43, 0.9);
   --stroke: 1px solid #b7d4ff30;
   --muted: #acbbd7;
   --edge: clamp(20px, 2.75vw, 54px);
   --bottom: calc(env(safe-area-inset-bottom) + 28px);
-  font-family: 'Pretendard Variable', sans-serif;
+  font-family: 'StarWeave Sans', 'Pretendard Variable', sans-serif;
   color: #f2f7ff;
   font-weight: 480;
   font-synthesis: none;
@@ -40,6 +48,7 @@ video,
   height: 100%;
 }
 main {
+  background: linear-gradient(#040819, #091331, #101d44);
   overflow: hidden;
   isolation: isolate;
   user-select: none;
@@ -59,9 +68,6 @@ main.night {
 }
 video {
   object-fit: cover;
-}
-.backdrop {
-  background: linear-gradient(#040819, #091331, #101d44);
 }
 .sky {
   touch-action: none;
@@ -250,8 +256,6 @@ nav,
   box-shadow:
     inset 0 1px #ffffff05,
     0 6px 20px #02072021;
-  backdrop-filter: blur(22px) saturate(125%);
-  -webkit-backdrop-filter: blur(22px) saturate(125%);
 }
 .round,
 .plain {
@@ -283,7 +287,7 @@ kbd {
   top: calc(env(safe-area-inset-top) + 94px);
   left: var(--edge);
   border-radius: 18px;
-  background: #0c19358c;
+  background: #0c1935d9;
   font-size: 12.5px;
   padding: 7px 13px;
   color: #dceaff;
@@ -369,8 +373,18 @@ nav .active,
   gap: 16px;
   pointer-events: none;
 }
-.dial svg {
+.compass {
+  position: relative;
   width: 78px;
+  height: 78px;
+}
+.compass svg {
+  position: absolute;
+  inset: 0;
+}
+.marks {
+  will-change: transform;
+  transition: transform 0.12s linear;
 }
 .dial span {
   display: flex;
@@ -414,7 +428,7 @@ nav {
   border-radius: 27px;
   padding: 7px;
   gap: 4px;
-  background: linear-gradient(125deg, #131f3bde, #0c162cde);
+  background: linear-gradient(125deg, #131f3bee, #0c162cee);
   box-shadow:
     0 12px 44px #0006,
     inset 0 1px #fff1;
@@ -486,6 +500,11 @@ nav .active svg {
   color: #adceff;
   font-size: 22px;
   background: #7dbbff15 center/cover;
+}
+/* Pretendard has none of these signs. The browser would load pieces of it in vain. */
+.objectIcon,
+.sign {
+  font-family: sans-serif;
 }
 .orb {
   box-shadow:
@@ -826,7 +845,6 @@ article {
   border: none;
   background: transparent;
   box-shadow: none;
-  backdrop-filter: none;
   margin: 0 auto;
 }
 .planets i {
@@ -866,7 +884,7 @@ article {
   }
 }
 @media (max-width: 940px) {
-  .dial div,
+  .compass + div,
   kbd,
   .search span {
     display: none;
@@ -977,8 +995,9 @@ article {
     font-size: 14px;
     height: 44px;
   }
-  .dial svg {
+  .compass {
     width: 60px;
+    height: 60px;
   }
   .selection {
     width: calc(100% - 24px);

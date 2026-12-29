@@ -42,7 +42,7 @@ for (const dep of Object.keys(JSON.parse(readFileSync('package.json')).dependenc
 }
 writeFileSync(
   base + 'credits.txt',
-  'StarWeave\n\nPlanetary maps and Milky Way — Solar System Scope, https://www.solarsystemscope.com/textures/ (resized, WebP conversion). CC BY 4.0 https://creativecommons.org/licenses/by/4.0/\nWeather (optional) — Open-Meteo, https://open-meteo.com/ CC BY 4.0.\nStar and Messier catalog extracts, constellation lines and names — Olaf Frohn, D3-Celestial https://github.com/ofrohn/d3-celestial\n' +
+  'StarWeave\n\nPlanetary maps and Milky Way — Solar System Scope, https://www.solarsystemscope.com/textures/ (resized, the Milky Way cropped and reduced to its blue light, WebP conversion). CC BY 4.0 https://creativecommons.org/licenses/by/4.0/\nWeather (optional) — Open-Meteo, https://open-meteo.com/ CC BY 4.0.\nStar and Messier catalog extracts, constellation lines and names — Olaf Frohn, D3-Celestial https://github.com/ofrohn/d3-celestial\n' +
     readFileSync('scripts/NOTICES.txt', 'utf8') +
     '\n' +
     readFileSync('node_modules/astronomy-engine/esm/astronomy.js', 'utf8').split('*/')[0] +
@@ -63,12 +63,20 @@ for (const [file, out] of Object.entries({
   uranus: 'Uranus',
   neptune: 'Neptune',
   sun: 'Sun',
-  stars_milky_way: 'sky',
 })) {
-  const sky = out === 'sky'
-  await sharp('.cache/' + (sky ? '8k_' : '2k_') + file)
-    .resize({ width: sky ? 4096 : out === 'ring' ? 2048 : 1536 })
-    .webp({ quality: sky ? 93 : 85 })
+  await sharp('.cache/2k_' + file)
+    .resize({ width: out === 'ring' ? 2048 : 1536 })
+    .webp({ quality: 85 })
     .toFile(base + 'maps/' + out + '.webp')
 }
+// The map shows only the blue light of the Milky Way, up to 51° from its plane.
+const blue = await sharp('.cache/8k_stars_milky_way')
+  .resize({ width: 2048, kernel: 'linear' })
+  .extractChannel('blue')
+  .png()
+  .toBuffer()
+await sharp(blue)
+  .extract({ left: 0, top: 220, width: 2048, height: 584 })
+  .webp({ quality: 90, effort: 6 })
+  .toFile(base + 'maps/milkyway.webp')
 console.log(stars.length, groups.length, deep.length)
